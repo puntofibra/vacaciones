@@ -5,6 +5,7 @@
    ejecuta abrirVinculo() aquí y, antes de 15 minutos, VINCULAR en la consola de la app. */
 var SUB_APPS = { vacaciones: { nombre: 'Vacaciones y turnos', url: 'https://puntofibra.github.io/vacaciones/', notas: 'Subpaneles de Vacaciones y turnos' } };
 function hmac_(k, t) { return hex_(Utilities.computeHmacSha256Signature(String(t), String(k), Utilities.Charset.UTF_8)); }
+function masDias_(n) { var f = new Date(); f.setDate(f.getDate() + n); return Utilities.formatDate(f, Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
 function abrirVinculo() { props_().setProperty('SUBVINC_HASTA', String(Date.now() + 15 * 60000)); return 'Vínculo abierto durante 15 minutos'; }
 function sub_(p) {
   var app = String(p.app || ''), def = SUB_APPS[app];
@@ -57,11 +58,11 @@ function sub_(p) {
     } else {
       var lics = filas_('LICENCIAS'), c2;
       do { c2 = azar_(4) + '-' + azar_(4) + '-' + azar_(4); } while (lics.some(function (x) { return x.codigo === c2; }));
-      var vit2 = tipo === 'vitalicia';
+      var vit2 = tipo === 'vitalicia', prueba = Math.max(0, Math.min(60, Math.floor(num_(d.prueba, 0))));
       alta_('LICENCIAS', { codigo: c2, app: app, cliente: datos.cliente || sub || 'Subpanel', telefono: datos.telefono || '', email: datos.email || '', estado: 'activa',
-        vence: vit2 ? '' : sumaMeses_(hoy_(), 1), precio: datos.precio || '0', descuento: datos.descuento || '', maxDisp: '0', gracia: '',
+        vence: vit2 ? '' : (prueba > 0 ? masDias_(prueba) : sumaMeses_(hoy_(), 1)), precio: datos.precio || '0', descuento: datos.descuento || '', maxDisp: '0', gracia: '',
         notas: 'Subpanel ' + sub, creado: ahora_(), usos: '0', tipo: vit2 ? 'vitalicia' : '', origen: app });
-      log_(c2, app, '', 'licencia ' + (vit2 ? 'vitalicia ' : '') + 'creada desde ' + def.nombre + ' (subpanel ' + sub + ')');
+      log_(c2, app, '', 'licencia ' + (vit2 ? 'vitalicia ' : prueba > 0 ? 'con ' + prueba + ' días de prueba ' : '') + 'creada desde ' + def.nombre + ' (subpanel ' + sub + ')');
       cFin = c2; nueva = true;
     }
     return { ok: true, codigo: cFin, nueva: nueva, ts: ahoraMs, firma: hmac_(key, ['crear', cFin, sub, ahoraMs].join('|')) };

@@ -654,6 +654,16 @@ function mailOcupado_(mail, salvoId) {
 }
 
 /* ---------------- licencia del subpanel ---------------- */
+/* Tarifa por empleado: 1 € al mes cada uno de los tres primeros y 0,50 € cada uno desde el cuarto.
+   La cuota se recalcula con los empleados que hay al renovar: el que se da de alta a mitad
+   de un periodo ya pagado no se cobra hasta la renovación siguiente. */
+const PRUEBA_DIAS = 15;
+function tarifa_(n) { n = Math.max(1, Number(n) || 0); return n <= 3 ? n : 3 + (n - 3) * 0.5; }
+function empleadosDe_(id) { const p = _pan; _pan = String(id); const n = filas_('usuarios').filter(u => u.rol !== 'admin' && u.estado !== 'baja').length; _pan = p; return n; }
+function licOrden_(p, o) {
+  const body = JSON.stringify(Object.assign({ ts: Date.now(), subpanel: String(p.id), codigo: String(p.licencia || '') }, o));
+  return { body: body, firma: hmac_(licKey_(), body) };
+}
 function licKey_() { return PropertiesService.getScriptProperties().getProperty('LIC_KEY') || ''; }
 function hmac_(k, t) { return Utilities.computeHmacSha256Signature(String(t), String(k), Utilities.Charset.UTF_8).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join(''); }
 const LIC_MAL = { vencida: 1, bloqueada: 1, inexistente: 1 };
@@ -675,12 +685,20 @@ function licEstado_(d) {
   if (Number(e.exp) < Date.now()) throw new Error('Estado de licencia caducado');
   const mal = !!LIC_MAL[e.estado];
   CacheService.getScriptCache().put('lic_' + e.codigo, JSON.stringify({ exp: mal ? Date.now() + 60000 : Number(e.exp), mal: mal, estado: e.estado, vence: e.vence || '', tipo: e.tipo || '' }), mal ? 60 : 21600);
-  return { mal: mal };
+  const r = { mal: mal }, p = paneles_().filter(x => String(x.licencia) === String(e.codigo))[0];
+  /* tarifa por empleado: si la cuota registrada en Licencias no es la que toca, se manda la orden de ponerla al día */
+  if (p && p.tipo === 'empleados' && e.tipo !== 'vitalicia' && e.estado !== 'inexistente' && e.precio !== undefined) {
+    const t = tarifa_(empleadosDe_(p.id));
+    if (Math.abs(Number(e.precio) - t) > 0.001) r.sync = licOrden_(p, { tipo: '', precio: t, descuento: 0 });
+  }
+  return r;
 }
 function licInfo_() {
   const p = panel_(_pan); if (!p || !p.licencia) return null;
   const v = CacheService.getScriptCache().get('lic_' + p.licencia), o = v ? JSON.parse(v) : {};
-  return { codigo: String(p.licencia), vence: o.vence || '', tipo: o.tipo || String(p.tipo || '') };
+  const r = { codigo: String(p.licencia), vence: o.vence || '', tipo: o.tipo || (p.tipo === 'vitalicia' ? 'vitalicia' : 'mensual') };
+  if (p.tipo === 'empleados' && r.tipo !== 'vitalicia') { const n = empleadosDe_(p.id); r.plan = { empleados: n, cuota: tarifa_(n), siguiente: tarifa_(Math.max(1, n) + 1) }; }
+  return r;
 }
 
 /* ---------------- consola (solo el administrador del panel principal) ---------------- */
@@ -701,8 +719,9 @@ function panPub_(p) {
   _pan = String(p.id);
   const us = filas_('usuarios'), a = us.filter(u => u.rol === 'admin')[0];
   _pan = '';
-  return { id: String(p.id), nombre: p.nombre, licencia: String(p.licencia || ''), estado: p.estado || 'activo', tipo: String(p.tipo || ''), precio: String(p.precio || ''),
-           admin: a ? a.email : '', empleados: us.filter(u => u.rol !== 'admin' && u.estado !== 'baja').length, creado: p.creado };
+  const n = us.filter(u => u.rol !== 'admin' && u.estado !== 'baja').length;
+  return { id: String(p.id), nombre: p.nombre, licencia: String(p.licencia || ''), estado: p.estado || 'activo', tipo: String(p.tipo || ''), precio: p.tipo === 'empleados' ? String(tarifa_(n)) : String(p.precio || ''),
+           admin: a ? a.email : '', empleados: n, creado: p.creado };
 }
 function panLista_(d) { con_(d); return { paneles: paneles_().map(panPub_), vinculada: !!licKey_() }; }
 function panCrear_(d) {
@@ -759,8 +778,9 @@ function panLicPide_(d) {
   con_(d);
   const p = panel_(d.id), k = licKey_(); if (!p) throw new Error('Panel no encontrado');
   if (!k) throw new Error('SIN_VINCULO');
-  const pub = panPub_(p), o = { ts: Date.now(), subpanel: pub.id, codigo: pub.licencia, cliente: pub.nombre, email: pub.admin, tipo: d.tipo === 'vitalicia' ? 'vitalicia' : d.tipo === 'mensual' ? 'mensual' : '' };
-  if (d.precio !== undefined && d.precio !== '') { o.precio = Number(String(d.precio).replace(',', '.')) || 0; o.descuento = Number(String(d.descuento || 0).replace(',', '.')) || 0; }
+  const pub = panPub_(p), o = { ts: Date.now(), subpanel: pub.id, codigo: pub.licencia, cliente: pub.nombre, email: pub.admin, tipo: d.tipo === 'vitalicia' ? 'vitalicia' : d.tipo === 'mensual' || d.tipo === 'empleados' ? 'mensual' : '' };
+  if (d.tipo === 'empleados') { o.precio = tarifa_(pub.empleados); o.descuento = 0; if (!pub.licencia) o.prueba = PRUEBA_DIAS; }
+  else if (d.precio !== undefined && d.precio !== '') { o.precio = Number(String(d.precio).replace(',', '.')) || 0; o.descuento = Number(String(d.descuento || 0).replace(',', '.')) || 0; }
   const body = JSON.stringify(o);
   return { body: body, firma: hmac_(k, body) };
 }
@@ -768,7 +788,7 @@ function panLicPon_(d) {
   con_(d);
   const p = panel_(d.id), k = licKey_(), r = d.res || {}; if (!p) throw new Error('Panel no encontrado');
   if (!k || hmac_(k, ['crear', r.codigo, String(p.id), r.ts].join('|')) !== String(r.firma)) throw new Error('La respuesta de Licencias no es válida');
-  p.licencia = String(r.codigo); if (d.tipo) p.tipo = d.tipo; if (d.precio !== undefined && d.precio !== '') p.precio = String(d.precio);
+  p.licencia = String(r.codigo); if (d.tipo) p.tipo = d.tipo; if (d.tipo === 'empleados') p.precio = ''; else if (d.precio !== undefined && d.precio !== '') p.precio = String(d.precio);
   guarda_('paneles', p);
   CacheService.getScriptCache().remove('lic_' + p.licencia);
   return { item: panPub_(p) };
