@@ -19,6 +19,11 @@ function sub_(p) {
     return { ok: true };
   }
   if (!key) return { ok: false, error: 'SIN_VINCULO' };
+  /* la app vinculada aparece en Aplicaciones desde el primer momento, aunque aún no tenga licencias */
+  if (!filas_('APPS').some(function (a) { return a.id === app; })) {
+    var lk = LockService.getScriptLock(); lk.waitLock(20000);
+    try { if (!filas_('APPS').some(function (a) { return a.id === app; })) alta_('APPS', { id: app, nombre: def.nombre, tipo: 'web', precio: '1', url: def.url, notas: def.notas, creado: ahora_(), estado: '' }); } finally { lk.releaseLock(); }
+  }
   var cf = cfg_();
   if (op === 'estado') {
     var cod = String(p.codigo || '').toUpperCase().replace(/\s/g, ''), l = cod ? lic_(cod) : null, exp = Date.now() + 6 * 3600000, r;
@@ -40,8 +45,6 @@ function sub_(p) {
   if (Math.abs(Date.now() - Number(d.ts)) > 600000) return { ok: false, error: 'Petición caducada' };
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    var ap = filas_('APPS').filter(function (a) { return a.id === app; })[0];
-    if (!ap) alta_('APPS', { id: app, nombre: def.nombre, tipo: 'web', precio: String(num_(d.precio, 0)), url: def.url, notas: def.notas, creado: ahora_(), estado: '' });
     var tipo = String(d.tipo || ''), datos = {}, sub = String(d.subpanel || '');
     ['cliente', 'telefono', 'email'].forEach(function (c) { var v = String(d[c] || '').trim(); if (v) datos[c] = v; });
     if (String(d.precio == null ? '' : d.precio) !== '') {
