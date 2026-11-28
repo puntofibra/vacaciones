@@ -76,7 +76,7 @@ const ACCIONES = {
   totpStatus: totpStatus_, totpStart: totpStart_, totpConfirm: totpConfirm_, totpDisable: totpDisable_,
   llaveNfc: llaveNfc_, llavePar: llavePar_, llaveParLeer: llaveParLeer_, llaveEstado: llaveEstado_,
   llaves: llaves_, llaveBorrar: llaveBorrar_, llaveAnadir: llaveAnadir_,
-  licEstado: licEstado_, conAbrir: conAbrir_, panLista: panLista_, panCrear: panCrear_, panEstado: panEstado_,
+  licEstado: licEstado_, licAlta: licAlta_, licAltaPon: licAltaPon_, conAbrir: conAbrir_, panLista: panLista_, panCrear: panCrear_, panEstado: panEstado_,
   panEntrar: panEntrar_, panLicPide: panLicPide_, panLicPon: panLicPon_, licVincula: licVincula_,
   cambioPedir: cambioPedir_, cambioResponder: cambioResponder_, cambioResolver: cambioResolver_, cambioCancelar: cambioCancelar_
 };
@@ -117,6 +117,7 @@ function hoja_(n) {
     if (n === 'tipos') h.getRange('D:G').setNumberFormat('@');
     if (n === 'paneles') h.getRange('A:C').setNumberFormat('@');
     if (n === 'cambios') h.getRange('B:E').setNumberFormat('@');
+    try { const sob = h.getMaxColumns() - HOJAS[n].length; if (sob > 0) h.deleteColumns(HOJAS[n].length + 1, sob); } catch (e) {}   // sin columnas vacías: el libro aguanta muchos más paneles
   }
   return h;
 }
@@ -177,7 +178,7 @@ function yo_(d, soloAdmin) {
   }
   const corte = uid.indexOf('|');
   _pan = corte > 0 ? uid.slice(0, corte) : ''; if (corte > 0) uid = uid.slice(corte + 1);
-  if (_pan) licExige_();
+  if (_pan && !_sinLic) licExige_();
   const u = filas_('usuarios').filter(x => x.id === uid)[0];
   if (!u || u.estado !== 'activo') { c.remove('s_' + h); throw new Error('Sesión caducada'); }
   if (soloAdmin && u.rol !== 'admin') throw new Error('Solo el administrador puede hacer esto');
@@ -223,18 +224,19 @@ function login_(d) {
   if (Math.random() < .05) limpiaSesiones_();
   return { token: sesion_(u.id) };
 }
+/* Alta pública: quien se registra crea el panel de SU empresa y queda como su administrador.
+   Los empleados no se registran: los da de alta el administrador de su panel, desde Equipo. */
 function register_(d) {
   if (d.web) return { email: '' };                       // trampa para robots
-  freno_('reg', 30);
-  const mail = email_(d.email), nom = nombre_(d.nombre), pw = pw_(d.password), tel = tel_(d.telefono);
-  if (buscaMail_(mail)) throw new Error('Ya hay una cuenta con ese correo');
-  _pan = '';
-  const sal = id_(), c = conf_();
-  const n = filas_('usuarios').length;
-  anade_('usuarios', { id: id_(), nombre: nom, email: mail, telefono: tel, hash: hash_(pw, sal), sal: sal, rol: 'empleado', estado: 'pendiente', diasAnio: c.diasAnio, color: COLORES[n % COLORES.length], patron: '', creado: new Date() });
-  toca_();
-  correo_(admin_(), 'Nueva alta pendiente: ' + nom, '<b>' + nom + '</b> (' + mail + ') ha pedido acceso a ' + c.empresa + '.<br>Entra en la app, sección <b>Equipo</b>, para aprobarlo.', c);
-  return { email: mail };
+  freno_('reg', 8);
+  if (!licKey_()) throw new Error('Las altas no están disponibles en este momento');
+  const P = PropertiesService.getScriptProperties(), kd = hoy_(), reg = String(P.getProperty('ALTAS') || '').split('|'), hoy = reg[0] === kd ? Number(reg[1]) || 0 : 0;
+  if (hoy >= 25) throw new Error('Hoy ya no se pueden crear más paneles. Vuelve a intentarlo mañana');
+  const id = panNuevo_(d.empresa, d.nombre, d.email, d.telefono, 'empleados');
+  P.setProperty('ALTAS', kd + '|' + (hoy + 1));
+  const a = panPub_(panel_(id));
+  try { correo_(admin_(), 'Nuevo panel: ' + a.nombre, 'Se ha dado de alta el panel <b>' + limpia_(a.nombre) + '</b> (' + a.admin + '). Empieza con ' + PRUEBA_DIAS + ' días de prueba y tarifa por empleado.', conf_()); } catch (e) {}
+  return { email: a.admin };
 }
 function forgot_(d) {
   const mail = email_(d.email); freno_('fg_' + mail, 5);
@@ -672,6 +674,7 @@ function licExige_() {
   const p = panel_(_pan);
   if (!p) throw new Error('Sesión caducada');
   if (p.estado === 'suspendido') throw new Error('SUSP|');
+  if (!p.licencia && p.tipo === 'empleados' && licKey_()) throw new Error('LICNEW|');   // alta pública: falta registrar su licencia
   if (!p.licencia || !licKey_()) return;
   const v = CacheService.getScriptCache().get('lic_' + p.licencia);
   if (v) { const o = JSON.parse(v); if (o.exp > Date.now()) { if (o.mal) throw new Error('LIC|' + p.licencia + '|mal'); return; } }
@@ -692,6 +695,23 @@ function licEstado_(d) {
     if (Math.abs(Number(e.precio) - t) > 0.001) r.sync = licOrden_(p, { tipo: '', precio: t, descuento: 0 });
   }
   return r;
+}
+/* panel recién dado de alta: el navegador registra su licencia de prueba en Licencias y trae la respuesta firmada */
+var _sinLic = false;
+function licAlta_(d) {
+  _sinLic = true; yo_(d);
+  const p = panel_(_pan); if (!p) throw new Error('Sesión caducada');
+  if (p.licencia) return { hecha: true };
+  const id = String(p.id), pub = panPub_(p); _pan = id;
+  return licOrden_(p, { cliente: pub.nombre, email: pub.admin, tipo: 'mensual', precio: tarifa_(pub.empleados), descuento: 0, prueba: PRUEBA_DIAS });
+}
+function licAltaPon_(d) {
+  _sinLic = true; yo_(d);
+  const p = panel_(_pan), k = licKey_(), r = d.res || {}; if (!p) throw new Error('Sesión caducada');
+  if (p.licencia) return {};
+  if (!k || hmac_(k, ['crear', r.codigo, String(p.id), r.ts].join('|')) !== String(r.firma)) throw new Error('La respuesta de Licencias no es válida');
+  p.licencia = String(r.codigo); p.tipo = 'empleados'; p.precio = ''; guarda_('paneles', p);
+  return {};
 }
 function licInfo_() {
   const p = panel_(_pan); if (!p || !p.licencia) return null;
@@ -726,13 +746,18 @@ function panPub_(p) {
 function panLista_(d) { con_(d); return { paneles: paneles_().map(panPub_), vinculada: !!licKey_() }; }
 function panCrear_(d) {
   con_(d);
-  const nombre = String(d.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-  if (nombre.length < 2) throw new Error('Escribe el nombre del panel');
-  const mail = email_(d.adminEmail), nomAdm = nombre_(d.adminNombre);
+  return { item: panPub_(panel_(panNuevo_(d.nombre, d.adminNombre, d.adminEmail, d.telefono, ''))) };
+}
+/* crea el panel de un cliente con su administrador; tipo 'empleados' = licencia por empleado con días de prueba */
+function panNuevo_(nom0, adm0, mail0, tel0, tipo) {
+  const nombre = String(nom0 || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (nombre.length < 2) throw new Error('Escribe el nombre de la empresa');
+  const mail = email_(mail0), nomAdm = nombre_(adm0), d = { telefono: tel0 };
+  _pan = '';
   if (mailOcupado_(mail, '')) throw new Error('Ya hay una cuenta con ese correo');
   let base = nombre.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 16) || 'panel', id = base, n = 2;
   while (panel_(id) || HOJAS[id]) id = base + (n++);
-  anade_('paneles', { id: id, nombre: nombre, licencia: '', estado: 'activo', creado: new Date(), tipo: '', precio: '' });
+  anade_('paneles', { id: id, nombre: nombre, licencia: '', estado: 'activo', creado: new Date(), tipo: tipo || '', precio: '' });
   _pan = id;
   Object.keys(PROPIAS).forEach(h => hoja_(h));
   hoja_('tipos').getRange(2, 1, TIPOS_DEF.length, TIPOS_DEF[0].length).setValues(TIPOS_DEF);
@@ -742,9 +767,9 @@ function panCrear_(d) {
   anade_('usuarios', { id: id_(), nombre: nomAdm, email: mail, telefono: tel_(d.telefono), hash: hash_(tmp, sal), sal: sal, rol: 'admin', estado: 'activo', diasAnio: 0, color: COLORES[0], patron: '', creado: new Date() });
   toca_();
   const c = conf_(), enl = c.appUrl + '#entrar=' + Utilities.base64EncodeWebSafe(mail + '\n' + tmp).replace(/=+$/, '');
-  correo_(mail, 'Tu panel de Vacaciones y turnos ya está listo', 'Hola ' + nomAdm.split(' ')[0] + ', ya tienes tu panel de <b>' + limpia_(nombre) + '</b> para organizar las vacaciones y los turnos de tu equipo.<br><br>Correo: <b>' + mail + '</b><br>Contraseña temporal: <b style="font-family:monospace;font-size:17px">' + tmp + '</b><br><br><a href="' + enl + '" style="color:#22d3ee;font-weight:700">Entrar ahora</a><br><br>Cámbiala en <b>Ajustes</b> en cuanto entres. Desde <b>Equipo</b> puedes dar de alta a tus empleados.', c);
+  correo_(mail, 'Tu panel de Vacaciones y turnos ya está listo', 'Hola ' + nomAdm.split(' ')[0] + ', ya tienes tu panel de <b>' + limpia_(nombre) + '</b> para organizar las vacaciones y los turnos de tu equipo.<br><br>Correo: <b>' + mail + '</b><br>Contraseña temporal: <b style="font-family:monospace;font-size:17px">' + tmp + '</b><br><br><a href="' + enl + '" style="color:#22d3ee;font-weight:700">Entrar ahora</a><br><br>Cámbiala en <b>Ajustes</b> en cuanto entres. Desde <b>Equipo</b> puedes dar de alta a tus empleados.' + (tipo === 'empleados' ? '<br><br>Tienes <b>' + PRUEBA_DIAS + ' días de prueba gratis</b>. Después pagas según tu equipo: 1 € al mes por empleado los tres primeros y 0,50 € por cada uno a partir del cuarto. Lo tienes todo en <b>Ajustes › Licencia del panel</b>.' : ''), c);
   _pan = '';
-  return { item: panPub_(panel_(id)) };
+  return id;
 }
 function conf0_() { const p = _pan; _pan = ''; const c = conf_(); _pan = p; return c; }
 function panEstado_(d) {

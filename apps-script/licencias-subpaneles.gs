@@ -49,6 +49,8 @@ function sub_(p) {
       datos.precio = String(Math.round((precio - dto) * 100) / 100); datos.descuento = dto ? String(dto) : '';
     }
     var cod2 = String(d.codigo || '').toUpperCase().replace(/\s/g, ''), ex = cod2 ? lic_(cod2) : null, ahoraMs = Date.now(), cFin, nueva = false;
+    /* un subpanel solo tiene una licencia: si la orden se repite, se devuelve la que ya tiene (no se regala otra prueba) */
+    if (!ex && !cod2 && sub) ex = filas_('LICENCIAS').filter(function (x) { return x.app === app && x.notas === 'Subpanel ' + sub; })[0] || null;
     if (ex && ex.app === app) {
       Object.keys(datos).forEach(function (c) { ex[c] = datos[c]; });
       if (tipo === 'vitalicia') { ex.tipo = 'vitalicia'; ex.vence = ''; if (ex.estado !== 'bloqueada') ex.estado = 'activa'; }
