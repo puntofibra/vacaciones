@@ -1176,6 +1176,12 @@ function conAbre() {
   const o = document.createElement('div'); o.id = 'con'; CON.el = o;
   o.innerHTML = '<div id="conlog"></div><div class="cr"><span id="conpr">C:\\></span><input id="conin" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>';
   document.body.appendChild(o);
+  // la tecla que abre la consola no debe colarse en la línea de comandos
+  CON.t0 = Date.now(); CON.held = true;
+  const suelta = () => { CON.held = false; removeEventListener('keyup', suelta, true); }; addEventListener('keyup', suelta, true);
+  o.addEventListener('beforeinput', e => { if (CON.held || Date.now() - CON.t0 < 350) e.preventDefault(); }, true);
+  o.addEventListener('input', e => { if ((CON.held || Date.now() - CON.t0 < 350) && e.target.id === 'conin') e.target.value = ''; }, true);
+  setTimeout(() => { CON.held = false; }, 1500);
   o.addEventListener('pointerdown', e => { if (e.target.id !== 'conin') setTimeout(() => $('#conin') && $('#conin').focus(), 0); });
   $('#conin').addEventListener('keydown', e => { if (e.key === 'Enter') { const v = $('#conin').value.trim(); $('#conin').value = ''; conEntra(v); } else if (e.key === 'Escape') conCierra(); });
   conDi('FUTURMOVIL OS [VERSIÓN 5.2]', 'g'); conDi('(C) FUTURMOVIL. SISTEMA DE GESTIÓN DE PANELES Y LICENCIAS.', 'd'); conDi('');
