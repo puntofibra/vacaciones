@@ -100,6 +100,17 @@ label.chk{display:flex;gap:10px;align-items:center;text-transform:none;letter-sp
 @keyframes pulse{50%{box-shadow:0 10px 56px rgba(167,139,250,.65)}}
 .authbox h1{text-align:center;font-size:27px}
 .authbox .sub{text-align:center;margin:6px 0 10px}
+.altacta{width:min(440px,100%);padding:18px 20px;display:flex;flex-direction:column;gap:14px;border-style:dashed}
+.altacta small{display:block;letter-spacing:1.6px;font-size:10.5px;font-weight:800;color:var(--a);margin-bottom:4px}
+.altacta b{display:block;font-size:16px;margin-bottom:4px}.altacta span{font-size:13px;line-height:1.45;display:block}
+.altaaviso{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:14px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);font-size:12.5px;line-height:1.45;margin:4px 0 6px}
+.altaaviso .ic{width:20px;height:20px;margin-top:1px}
+.altaplan{margin-top:16px;padding:14px 16px;border-radius:16px;border:1px solid var(--bd);background:rgba(255,255,255,.04)}
+.altaplan .ap1{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}.altaplan .ap1 b{font-size:21px}.altaplan .ap1 span{font-size:12.5px;opacity:.75}
+.altaplan ul{margin:10px 0;padding-left:18px;font-size:13px;line-height:1.6}
+.altaplan .apej{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+.altaplan .apej span{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:11px;background:rgba(0,0,0,.22);font-size:10.5px;opacity:.95;text-align:center}.altaplan .apej b{font-size:14px}
+.altaplan small{display:block;font-size:11.5px;line-height:1.45}
 .pw{position:relative}
 .pw button{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer;font-size:18px;padding:6px}
 
@@ -588,15 +599,21 @@ function authView(mode, email = '') {
       <label>Contraseña</label><div class="pw"><input id="pw" type="password" autocomplete="current-password" readonly placeholder="••••••••"><button type="button" onclick="eye()"><img class="ic" src="icons/ojo.png" alt=""></button></div>
       <button class="btn big" style="margin-top:18px" id="go">Entrar</button>
       <div style="text-align:center;margin-top:8px"><button class="link" onclick="authView('forgot',$('#em').value)">¿Olvidaste tu contraseña?</button></div>
-      <div style="text-align:center;margin-top:6px;font-size:14px" class="mut">¿Aún no tienes cuenta? <button class="link" style="font-weight:700" onclick="authView('register')">Date de alta</button></div>`,
-    register: `<h1>Crea tu cuenta</h1><p class="sub mut">Tu responsable la aprobará enseguida</p>
-      <label>Nombre y apellidos</label><input id="rn" autocomplete="name" maxlength="80" placeholder="Ana Martínez López">
-      <label>Correo</label><input id="em" type="email" autocomplete="username" value="${esc(email)}" placeholder="tu@correo.com">
+      <p class="mut" style="text-align:center;margin:10px 0 0;font-size:12.5px">¿Eres empleado y no tienes acceso? Tu cuenta la crea el administrador de tu empresa: pídesela a él.</p>`,
+    register: `<h1>Crea el panel de tu empresa</h1><p class="sub mut">Solo para dueños y responsables de un negocio</p>
+      <div class="altaaviso"><img class="ic" src="icons/aviso.png" alt=""><span><b>¿Eres empleado?</b> No te registres aquí. Tu cuenta la crea el administrador de tu empresa y te llega por correo.</span></div>
+      <label>Nombre de la empresa</label><input id="rc" autocomplete="organization" maxlength="40" placeholder="Cafetería Central">
+      <label>Tu nombre y apellidos</label><input id="rn" autocomplete="name" maxlength="80" placeholder="Ana Martínez López">
+      <label>Tu correo (serás el administrador)</label><input id="em" type="email" autocomplete="username" value="${esc(email)}" placeholder="tu@correo.com">
       <label>Teléfono</label><input id="tl" type="tel" autocomplete="tel" inputmode="tel" placeholder="600 000 000">
-      <label>Contraseña (mín. 8)</label><div class="pw"><input id="pw" type="password" autocomplete="new-password"><button type="button" onclick="eye()"><img class="ic" src="icons/ojo.png" alt=""></button></div>
       <input id="rw" name="web" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;height:0;width:0" aria-hidden="true">
-      <button class="btn big" style="margin-top:18px" id="go">Crear mi cuenta</button>
-      <div style="text-align:center;margin-top:8px"><button class="link" onclick="authView('login',$('#em').value)">← Ya tengo cuenta</button></div>`,
+      <div class="altaplan"><div class="ap1"><b class="gt">15 días gratis</b><span>Sin tarjeta y sin compromiso</span></div>
+        <ul><li><b>1 €</b> al mes por empleado, los tres primeros</li><li><b>0,50 €</b> al mes por cada empleado a partir del cuarto</li><li>Si añades a alguien, no pagas por él hasta tu siguiente renovación</li></ul>
+        <div class="apej"><span>1 empleado<b>1 €</b></span><span>3 empleados<b>3 €</b></span><span>5 empleados<b>4 €</b></span><span>10 empleados<b>6,50 €</b></span></div>
+        <small class="mut">Precio al mes. Al terminar la prueba, el panel te indica cómo pagar; hasta entonces no tienes que hacer nada.</small></div>
+      <button class="btn big" style="margin-top:16px" id="go">Crear mi panel gratis</button>
+      <p class="mut" style="text-align:center;font-size:12.5px;margin:10px 0 0">Te enviaremos por correo tu contraseña y un enlace para entrar.</p>
+      <div style="text-align:center;margin-top:8px"><button class="link" onclick="authView('login',$('#em').value)">← Ya tengo cuenta: iniciar sesión</button></div>`,
     forgot: `<h1>Recuperar contraseña</h1><p class="sub mut">Te enviaremos un código por correo</p>
       <label>Correo</label><input id="em" type="email" autocomplete="username" value="${esc(email)}" placeholder="tu@correo.com">
       <button class="btn big" style="margin-top:18px" id="go">Enviar código</button>
@@ -613,6 +630,7 @@ function authView(mode, email = '') {
       <h2>Tu equipo, <span class="gt">siempre en orden</span>.</h2><p>Cuadrantes de turnos claros, vacaciones pedidas desde el móvil y aprobadas con un toque. Sin hojas sueltas ni mensajes perdidos.</p>${heroCard}</section>
     <div class="authcol"><form class="glass glow authbox rise" style="--i:1" onsubmit="return false"><img class="logo" src="icon-192.png" alt="">${forms[mode]}
       <div style="margin-top:12px"><button type="button" class="btn ghost inst big" hidden onclick="install()"><img class="ic" src="icons/instalar.png" alt=""> Instalar la app</button></div></form>
+      ${mode === 'login' ? `<div class="glass altacta rise" style="--i:2"><div><small>PARA EMPRESAS</small><b>¿Quieres este panel para tu negocio?</b><span class="mut">Organiza los turnos y las vacaciones de tu equipo. 15 días gratis y después desde 1 € al mes.</span></div><button type="button" class="btn" onclick="authView('register')">Crear el panel de mi empresa</button></div>` : ''}
       <button class="sharebtn rise" style="--i:2" onclick="shareApp()">${IC.share}Compartir app</button></div></main>`;
   showInst(); bindTilt();
   const go = $('#go');
@@ -622,9 +640,9 @@ function authView(mode, email = '') {
     const em = $('#em').value.trim();
     if (mode === 'login') { const d = await call('login', { email: em, password: $('#pw').value }); S.token = d.token; localStorage.setItem(TK, d.token); S.tab = 'inicio'; await boot(); }
     else if (mode === 'register') {
-      const d = await call('register', { nombre: $('#rn').value, email: em, telefono: $('#tl').value, password: $('#pw').value, web: $('#rw').value });
+      const d = await call('register', { empresa: $('#rc').value, nombre: $('#rn').value, email: em, telefono: $('#tl').value, web: $('#rw').value });
       authView('login', d.email); confetti(80);
-      modal(`<div style="text-align:center"><div style="font-size:56px"><img class="ic" src="icons/fiesta.png" alt=""></div><h3>¡Cuenta creada!</h3><p class="mut">En cuanto tu responsable la apruebe recibirás un correo y podrás entrar con tu contraseña.</p><button class="btn big" style="margin-top:8px" onclick="closeModal()">Entendido</button></div>`);
+      modal(`<div style="text-align:center"><div style="font-size:56px"><img class="ic" src="icons/fiesta.png" alt=""></div><h3>¡Tu panel está listo!</h3><p class="mut">Te hemos enviado un correo a <b style="color:#fff">${esc(d.email)}</b> con tu contraseña temporal y un botón para entrar. Tus 15 días de prueba empiezan hoy.</p><button class="btn big" style="margin-top:8px" onclick="closeModal()">Entendido</button></div>`);
     } else if (mode === 'forgot') { await call('forgot', { email: em }); toast('Si el correo existe, te hemos enviado un código', 'ok'); authView('reset', em); }
     else { await call('reset', { email: em, code: $('#cd').value, password: $('#pw').value }); const d = await call('login', { email: em, password: $('#pw').value }); S.token = d.token; localStorage.setItem(TK, d.token); toast('Contraseña guardada', 'ok'); await boot(); }
   }); };
@@ -1109,11 +1127,19 @@ async function call(action, data = {}) {
   catch (e) {
     const m = String(e.message || '');
     if (m.indexOf('SUSP|') === 0) { licPantalla({ estado: 'suspendido' }); throw new Error('Panel suspendido'); }
+    if (m.indexOf('LICNEW|') === 0) { await licNueva(); return await call(action, data); }
     if (m.indexOf('LIC|') !== 0) throw e;
     const r = await licTrae(m.split('|')[1]);
     if (r.mal) throw new Error('La licencia de este panel no está activa');
     return await call0(action, data);
   }
+}
+// panel recién dado de alta: se registra su licencia de prueba en el programa de Licencias
+async function licNueva() {
+  const o = await call0('licAlta'); if (o.hecha) return;
+  let r; try { r = await licApi({ op: 'crear', body: o.body, firma: o.firma }); } catch (x) { throw new Error('No se ha podido activar tu periodo de prueba. Revisa tu conexión y vuelve a entrar'); }
+  if (!r || !r.ok) throw new Error('No se ha podido activar tu periodo de prueba. Vuelve a intentarlo en unos minutos');
+  await call0('licAltaPon', { res: { codigo: r.codigo, ts: r.ts, firma: r.firma } });
 }
 async function licApi(o) {
   const r = await fetch(CFG.LIC_API, { method: 'POST', credentials: 'omit', cache: 'no-store', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ a: 'sub', app: CFG.APP_ID || 'vacaciones' }, o)) });
