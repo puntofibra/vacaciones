@@ -739,7 +739,7 @@ function vInicio() {
 function solAdmin(v) {
   const e = emp(v.uid), s = saldo(e, v.desde.slice(0, 4));
   return `<div class="it" style="flex-wrap:wrap">${av(e)}<div class="t"><b>${esc(e.nombre)}</b><small>${rango(v.desde, v.hasta)} · <b style="color:#fff">${v.dias} día${v.dias === 1 ? '' : 's'}</b>${v.estado === 'pendiente' ? ' · le quedarán ' + s.quedan : ''}</small>${v.nota ? `<small><img class="ic" src="icons/nota.png" alt=""> ${esc(v.nota)}</small>` : ''}${v.motivo ? `<small><img class="ic" src="icons/mano.png" alt=""> ${esc(v.motivo)}</small>` : ''}</div>
-    ${v.estado === 'pendiente' ? `<div style="display:flex;gap:8px"><button class="btn sm red" onclick="rechazar('${v.id}')">Rechazar</button><button class="btn sm okb" onclick="act(this,()=>resolver('${v.id}',true))">Aprobar</button></div>` : `${chipE(v.estado)}<button class="ib" title="Eliminar" onclick="borrarVac('${v.id}')"><img class="ic" src="icons/papelera.png" alt=""></button>`}</div>`;
+    ${v.estado === 'pendiente' ? `<div style="display:flex;gap:8px"><button class="btn sm red" onclick="rechazar('${v.id}')">Rechazar</button><button class="btn sm okb" onclick="act(this,()=>resolver('${v.id}',true))">Aprobar</button></div>` : `${chipE(v.estado)}${v.estado === 'aprobada' ? `<button class="ib" title="Editar" aria-label="Editar" onclick="editarVac('${v.id}')"><img class="ic" src="icons/editar.png" alt=""></button>` : ''}<button class="ib" title="Eliminar" aria-label="Eliminar" onclick="borrarVac('${v.id}')"><img class="ic" src="icons/papelera.png" alt=""></button>`}</div>`;
 }
 function solMia(v) {
   return `<div class="it"><div class="t"><b>${rango(v.desde, v.hasta)}</b><small>${v.dias} día${v.dias === 1 ? '' : 's'}${v.nota ? ' · ' + esc(v.nota) : ''}</small>${v.motivo ? `<small><img class="ic" src="icons/mano.png" alt=""> ${esc(v.motivo)}</small>` : ''}</div>${chipE(v.estado)}${v.estado === 'pendiente' ? `<button class="btn sm ghost" onclick="cancelarVac('${v.id}',this)">Cancelar</button>` : ''}</div>`;
@@ -789,13 +789,13 @@ function formFechas(desde, hasta) {
     <div class="days-live" id="vlive"><span class="mut">Elige las fechas</span></div>
     <label>Nota (opcional)</label><input id="vn" maxlength="300" placeholder="Ej.: viaje familiar">`;
 }
-function bindFechas(uidFn) {
+function bindFechas(uidFn, devuelve) {
   const up = () => {
     const d = $('#vd').value, h = $('#vh').value, el = $('#vlive'); if (!el) return;
     if (d && (!h || h < d)) $('#vh').value = d;
     const hh = $('#vh').value; $('#vh').min = d;
     if (!d || !hh) { el.innerHTML = '<span class="mut">Elige las fechas</span>'; return; }
-    const n = diasDe(d, hh), u = uidFn(), s = u ? saldo(u, d.slice(0, 4)) : null, q = s ? s.quedan - (n.porAnio[d.slice(0, 4)] || 0) : 0;
+    const n = diasDe(d, hh), u = uidFn(), s = u ? saldo(u, d.slice(0, 4)) : null, q = s ? s.quedan + ((devuelve || {})[d.slice(0, 4)] || 0) - (n.porAnio[d.slice(0, 4)] || 0) : 0;
     el.innerHTML = `<b class="gt">${n.total}</b>día${n.total === 1 ? '' : 's'} de vacaciones${s ? `<br><small class="mut" style="${q < 0 ? 'color:var(--bad)' : ''}">${q < 0 ? '<img class="ic" src="icons/aviso.png" alt=""> Faltan ' + (-q) + ' días en ' + d.slice(0, 4) : 'Quedarán ' + q + ' días en ' + d.slice(0, 4)}</small>` : ''}`;
   };
   ['vd', 'vh', 'vu'].forEach(i => { const e = $('#' + i); if (e) e.addEventListener('input', up); }); up();
@@ -815,6 +815,18 @@ function apuntarVac(uid, f) {
     <div class="row" style="margin-top:18px"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn" id="vok">Guardar aprobadas</button></div>`);
   bindFechas(() => emp($('#vu').value));
   $('#vok').onclick = e => act(e.currentTarget, async () => { await call('vacCrear', { uid: $('#vu').value, desde: $('#vd').value, hasta: $('#vh').value, nota: $('#vn').value, avisar: $('#vav').checked, forzar: $('#vfz').checked }); closeModal(); toast('Vacaciones apuntadas', 'ok'); await recarga(); });
+}
+function editarVac(id) {
+  const v = S.d.vacaciones.find(x => x.id === id); if (!v) return;
+  const e = emp(v.uid);
+  modal(`<div class="mh"><div style="font-size:30px"><img class="ic" src="icons/editar.png" alt=""></div><h3>Editar vacaciones</h3></div>
+    <p class="mut" style="font-size:13.5px">Vacaciones aprobadas de <b style="color:#fff">${esc(e.nombre)}</b>. Puedes ajustar las fechas o la nota; el resto de sus días se recalcula solo.</p>${formFechas(v.desde, v.hasta)}
+    <label class="chk" style="margin-top:14px"><input type="checkbox" id="vav" checked> Avisarle por correo si cambian las fechas</label>
+    <label class="chk"><input type="checkbox" id="vfz"> Permitir aunque supere sus días</label>
+    <div class="row" style="margin-top:18px"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn" id="vok">Guardar cambios</button></div>`);
+  $('#vn').value = v.nota || '';
+  bindFechas(() => e, v.porAnio);
+  $('#vok').onclick = b => act(b.currentTarget, async () => { await call('vacEditar', { id, desde: $('#vd').value, hasta: $('#vh').value, nota: $('#vn').value, avisar: $('#vav').checked, forzar: $('#vfz').checked }); closeModal(); toast('Vacaciones actualizadas', 'ok'); await recarga(); });
 }
 async function resolver(id, ok, motivo) { await call('vacResolver', { id, ok, motivo }); if (ok) confetti(90); toast(ok ? 'Vacaciones aprobadas' : 'Solicitud rechazada', ok ? 'ok' : ''); closeModal(); await recarga(); }
 function rechazar(id) {
