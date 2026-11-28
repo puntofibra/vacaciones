@@ -324,7 +324,7 @@ const tipo = id => (S.d.tipos || []).find(t => t.id === String(id));
 const fest = f => (S.d.festivos || []).find(x => x.fecha === f);
 const activos = () => (S.d.equipo || []).filter(e => !e.estado || e.estado === 'activo');
 const IC = {
-  inicio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',
+  inicio: '<img class="ic" src="icons/inicio.png" alt="">',
   vac: '<img class="ic" src="icons/sol.png" alt="">',
   turnos: '<img class="ic" src="icons/calendario.png" alt="">',
   equipo: '<img class="ic" src="icons/equipo.png" alt="">',
