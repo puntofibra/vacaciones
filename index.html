@@ -925,6 +925,8 @@ function vAjustes() {
         <button class="btn" style="margin-top:14px" onclick="act(this,async()=>{await call('configGuardar',{empresa:$('#ce').value,diasAnio:$('#cd').value,computo:$('#cc').value,aplicarDias:$('#ca2').checked});toast('Guardado','ok');await recarga()})">Guardar</button></div>
       <div class="glass glow rise" style="--i:3"><div class="sec"><h3 class="h3" style="margin:0">🕘 Tipos de turno</h3><button class="btn sm" onclick="tipoForm()">＋ Añadir</button></div><div class="list" style="margin-top:12px">${S.d.tipos.map(t => `<div class="it" style="cursor:pointer" onclick="tipoForm('${t.id}')"><span class="av" style="--col:${esc(t.color)}">${esc(t.abrev)}</span><div class="t"><b>${esc(t.nombre)}</b><small>${esc(horario(t)) || 'Sin horario (día libre)'}</small></div><span class="mut">›</span></div>`).join('')}</div></div>
       <div class="glass glow rise" style="--i:4"><div class="sec"><h3 class="h3" style="margin:0">🎉 Festivos</h3><button class="btn sm" onclick="festForm()">＋ Añadir</button></div><div class="list" style="margin-top:12px">${S.d.festivos.filter(f => f.fecha >= HOY().slice(0, 4)).length ? S.d.festivos.filter(f => f.fecha >= HOY().slice(0, 4)).map(f => `<div class="it"><div class="t"><b>${esc(f.nombre)}</b><small>${flarga(f.fecha)} ${f.fecha.slice(0, 4)}</small></div><button class="ib" onclick="act(this,async()=>{await call('festivoBorrar',{fecha:'${f.fecha}'});await recarga()})">🗑</button></div>`).join('') : vacio('🎉', 'Añade los festivos para verlos en el calendario')}</div></div>
+      <div class="glass glow rise" style="--i:4"><h3 class="h3">🗓️ Planificación anual</h3><p class="mut" style="font-size:13px;margin-top:0">Genera el cuadrante de un año completo a partir del horario habitual de cada empleado. Las vacaciones aprobadas y los turnos que ya estén asignados se respetan.</p>
+        <div class="row" style="align-items:flex-end"><div><label>Año</label><select id="pay">${[0, 1, 2].map(n => { const y = +HOY().slice(0, 4) + n, sel = n === (+HOY().slice(5, 7) >= 10 ? 1 : 0); return `<option value="${y}" ${sel ? 'selected' : ''}>${y}</option>`; }).join('')}</select></div><div><button class="btn" style="width:100%" onclick="planAnual(+$('#pay').value)">✨ Planificar año</button></div></div></div>
     </div>
     <div class="grid">${comun.replace('--i:1', '--i:5').replace('--i:2', '--i:6')}
       <div class="glass glow rise" style="--i:7" id="totpbox"><h3 class="h3">🔐 Google Authenticator</h3><div class="sk" style="height:44px"></div></div>
@@ -940,6 +942,60 @@ function tipoForm(id) {
     <p class="mut" style="font-size:12.5px">Deja las horas vacías para un día libre.</p>
     <div class="row" style="margin-top:14px">${id ? `<button class="btn red" onclick="act(this,async()=>{await call('tipoBorrar',{id:'${id}'});closeModal();await recarga()})">Eliminar</button>` : '<button class="btn ghost" onclick="closeModal()">Cancelar</button>'}<button class="btn" id="tok">Guardar</button></div>`);
   $('#tok').onclick = e => act(e.currentTarget, async () => { await call('tipoGuardar', { id: id || '', nombre: $('#tn').value, abrev: $('#ta').value, color: $('#tc').value, inicio: $('#t1').value, fin: $('#t2').value, inicio2: $('#t3').value, fin2: $('#t4').value }); closeModal(); toast('Guardado', 'ok'); await recarga(); });
+}
+function planAnual(anio) {
+  if (!activos().some(e => (e.patron || []).some(p => p && tipo(p)))) return toast('Ningún empleado tiene horario habitual. Defínelo en Equipo → editar', 'bad');
+  const nf = (S.d.festivos || []).filter(f => f.fecha.slice(0, 4) === String(anio)).length;
+  modal(`<h3>🗓️ Planificar ${anio}</h3>
+    <p class="mut" style="font-size:13.5px">Se asignará a cada empleado su horario habitual durante todo el año. Las vacaciones aprobadas y los turnos ya asignados se mantienen sin cambios.</p>
+    <label>Días festivos</label>
+    <div class="seg" id="pfs"><button type="button" class="on" data-v="libre">Dejar libres</button><button type="button" data-v="turno">Asignar turno</button></div>
+    <p class="mut" id="pfi" style="font-size:12.5px;margin:10px 0 0"></p>
+    <div id="ppw" hidden style="margin-top:16px"><div style="height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden"><div id="ppb" style="height:100%;width:0;background:var(--ga);border-radius:99px;transition:width .35s"></div></div><p class="mut" id="ppt" style="font-size:12.5px;margin:8px 0 0;text-align:center">Preparando la planificación…</p></div>
+    <div class="row" id="ppa" style="margin-top:16px"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn" id="pok">Planificar ${anio}</button></div>`);
+  let modo = 'libre';
+  const info = () => {
+    $('#pfi').innerHTML = !nf ? `⚠️ No hay festivos registrados para ${anio}. Si quieres que queden libres, añádelos antes en el apartado Festivos.`
+      : modo === 'libre' ? `${nf} festivo${nf === 1 ? '' : 's'} registrado${nf === 1 ? '' : 's'} en ${anio}: quedarán sin turno, aunque ya tuvieran uno asignado.`
+      : `${nf} festivo${nf === 1 ? '' : 's'} registrado${nf === 1 ? '' : 's'} en ${anio}: se planificarán como un día laborable más.`;
+  };
+  $$('#pfs button').forEach(b => b.onclick = () => { modo = b.dataset.v; $$('#pfs button').forEach(x => x.classList.toggle('on', x === b)); info(); });
+  info();
+  $('#pok').onclick = () => planAnualHacer(anio, modo === 'libre');
+}
+async function planAnualHacer(anio, festLibres) {
+  const fin = () => !$('#ppb');
+  $('#ppa').hidden = true; $('#ppw').hidden = false; $$('#pfs button').forEach(b => b.disabled = true);
+  const paso = (pct, txt) => { if (fin()) return; $('#ppb').style.width = pct + '%'; $('#ppt').textContent = txt; };
+  try {
+    const desde = anio + '-01-01', hasta = anio + '-12-31';
+    const r = await call('turnosGet', { desde, hasta }), hay = {};
+    r.turnos.forEach(t => { if (t.tipo) hay[tk(t.fecha, t.uid)] = 1; });
+    const items = []; let nuevos = 0, quitados = 0;
+    for (let f = desde; f <= hasta; f = suma(f, 1)) {
+      const i = dsem(f), festivo = festLibres && fest(f);
+      activos().forEach(e => {
+        const k = tk(f, e.id);
+        if (festivo) { if (hay[k]) { items.push({ fecha: f, uid: e.id, tipo: '', nota: '' }); quitados++; } return; }
+        if (hay[k] || enVac(e.id, f)) return;
+        const p = (e.patron || [])[i];
+        if (p && tipo(p)) { items.push({ fecha: f, uid: e.id, tipo: p, nota: '' }); nuevos++; }
+      });
+    }
+    if (!items.length) { closeModal(); return toast(`${anio} ya está completamente planificado`, 'ok'); }
+    const TAM = 60;
+    for (let n = 0; n < items.length; n += TAM) {
+      paso(Math.round(n / items.length * 100), `Planificando ${anio}… ${Math.round(n / items.length * 100)} %`);
+      await call('turnosLote', { items: items.slice(n, n + TAM) });
+    }
+    paso(100, 'Planificación completada');
+    S.tr = null; await cargaTurnos(true);
+    closeModal(); render(true);
+    toast(`${anio} planificado: ${nuevos} turno${nuevos === 1 ? '' : 's'} asignado${nuevos === 1 ? '' : 's'}` + (quitados ? ` y ${quitados} retirado${quitados === 1 ? '' : 's'} de festivos` : ''), 'ok');
+  } catch (e) {
+    toast(e.message, 'bad'); S.tr = null;
+    if (!fin()) { $('#ppw').hidden = true; $('#ppa').hidden = false; $$('#pfs button').forEach(b => b.disabled = false); }
+  }
 }
 function festForm() {
   modal(`<h3>Nuevo festivo</h3><label>Fecha</label><input id="ff" type="date"><label>Nombre</label><input id="fn" maxlength="40" placeholder="Ej.: San José">
