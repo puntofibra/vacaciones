@@ -1,3 +1,4 @@
+/** @OnlyCurrentDoc */
 /* =====================================================================
    VACACIONES Y TURNOS · Backend (Apps Script + Google Sheet)
    Frontend: GitHub Pages (index.html) · API: doPost con JSON
