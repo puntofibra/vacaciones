@@ -7,8 +7,9 @@
    El administrador es la cuenta que ejecuta preparar() (propiedad ADMIN).
    Las llaves NFC van en la propiedad LLAVES (lista JSON); si está vacía,
    la primera llave que se pase queda guardada.
-   Para vender una copia: copia la hoja (con su script), ejecuta preparar()
-   con la cuenta del cliente y publica su web app.
+   Subpaneles (clientes con licencia): cada uno tiene sus pestañas
+   «id · usuarios», «id · turnos»… en esta misma hoja; se crean desde la
+   consola de la app y su licencia vive en el programa de Licencias.
    ===================================================================== */
 const APP_URL_DEF = 'https://puntofibra.github.io/vacaciones/';
 const SESION_DIAS = 30;
@@ -20,15 +21,19 @@ const HOJAS = {
   tipos:      ['id', 'nombre', 'abrev', 'inicio', 'fin', 'inicio2', 'fin2', 'color', 'orden'],
   festivos:   ['fecha', 'nombre'],
   config:     ['clave', 'valor'],
-  sesiones:   ['hash', 'uid', 'expira']
+  sesiones:   ['hash', 'uid', 'expira'],
+  paneles:    ['id', 'nombre', 'licencia', 'estado', 'creado', 'tipo', 'precio'],
+  cambios:    ['id', 'de', 'fecha1', 'a', 'fecha2', 'estado', 'nota', 'creado', 'resuelto']
 };
+// pestañas que cada subpanel tiene por separado
+const PROPIAS = { usuarios: 1, vacaciones: 1, turnos: 1, tipos: 1, festivos: 1, config: 1, cambios: 1 };
 const TIPOS_DEF = [
   ['M', 'Mañana', 'M', '10:00', '14:00', '', '', '#fbbf24', 1],
   ['T', 'Tarde', 'T', '17:00', '20:30', '', '', '#a78bfa', 2],
   ['P', 'Partido', 'P', '10:00', '14:00', '17:00', '20:30', '#22d3ee', 3],
   ['L', 'Libre', 'L', '', '', '', '', '#64748b', 4]
 ];
-const CONFIG_DEF = { empresa: 'FuturMovil', diasAnio: 30, computo: 'naturales', appUrl: APP_URL_DEF };
+const CONFIG_DEF = { empresa: 'FuturMovil', diasAnio: 30, computo: 'naturales', appUrl: APP_URL_DEF, turnosVis: 'todos', cambios: 'no' };
 const COLORES = ['#22d3ee', '#a78bfa', '#fb7185', '#34d399', '#fbbf24', '#f472b6', '#60a5fa', '#fb923c'];
 
 /* ---------------- entrada ---------------- */
@@ -58,7 +63,7 @@ function doPost(e) {
 }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
-const LECTURA = { me: true, ver: true, turnosGet: true, totpStatus: true, llaveEstado: true, llaves: true };
+const LECTURA = { me: true, ver: true, turnosGet: true, totpStatus: true, llaveEstado: true, llaves: true, licEstado: true, panLista: true };
 const ACCIONES = {
   login: login_, register: register_, forgot: forgot_, reset: reset_, logout: logout_,
   me: me_, ver: d => ({ v: ver_() }),
@@ -70,7 +75,10 @@ const ACCIONES = {
   configGuardar: configGuardar_,
   totpStatus: totpStatus_, totpStart: totpStart_, totpConfirm: totpConfirm_, totpDisable: totpDisable_,
   llaveNfc: llaveNfc_, llavePar: llavePar_, llaveParLeer: llaveParLeer_, llaveEstado: llaveEstado_,
-  llaves: llaves_, llaveBorrar: llaveBorrar_, llaveAnadir: llaveAnadir_
+  llaves: llaves_, llaveBorrar: llaveBorrar_, llaveAnadir: llaveAnadir_,
+  licEstado: licEstado_, conAbrir: conAbrir_, panLista: panLista_, panCrear: panCrear_, panEstado: panEstado_,
+  panEntrar: panEntrar_, panLicPide: panLicPide_, panLicPon: panLicPon_, licVincula: licVincula_,
+  cambioPedir: cambioPedir_, cambioResponder: cambioResponder_, cambioResolver: cambioResolver_, cambioCancelar: cambioCancelar_
 };
 
 /* ---------------- preparar ---------------- */
@@ -93,31 +101,36 @@ function preparar() {
 }
 
 /* ---------------- hojas ---------------- */
-let _ss = null, _memo = {};
+let _ss = null, _memo = {}, _pan = '';      // _pan: subpanel de esta petición ('' = panel principal)
+function tab_(n) { return _pan && PROPIAS[n] ? _pan + ' · ' + n : n; }
 function ss_() { return _ss || (_ss = SpreadsheetApp.getActiveSpreadsheet()); }
 function hoja_(n) {
-  let h = ss_().getSheetByName(n);
+  const nom = tab_(n);
+  let h = ss_().getSheetByName(nom);
   if (!h) {
-    h = ss_().insertSheet(n);
+    h = ss_().insertSheet(nom, ss_().getNumSheets());
     h.getRange(1, 1, 1, HOJAS[n].length).setValues([HOJAS[n]]).setFontWeight('bold');
     h.setFrozenRows(1);
     if (n === 'usuarios') h.getRange('D:D').setNumberFormat('@');
     if (n === 'vacaciones') h.getRange('C:D').setNumberFormat('@');
     if (n === 'turnos' || n === 'festivos') h.getRange('A:A').setNumberFormat('@');
     if (n === 'tipos') h.getRange('D:G').setNumberFormat('@');
+    if (n === 'paneles') h.getRange('A:C').setNumberFormat('@');
+    if (n === 'cambios') h.getRange('B:E').setNumberFormat('@');
   }
   return h;
 }
 function filas_(n) {
-  if (_memo[n]) return _memo[n];
+  const m = tab_(n);
+  if (_memo[m]) return _memo[m];
   const h = hoja_(n), ult = h.getLastRow(), cols = HOJAS[n];
-  if (ult < 2) return (_memo[n] = []);
+  if (ult < 2) return (_memo[m] = []);
   const v = h.getRange(2, 1, ult - 1, cols.length).getValues();
-  return (_memo[n] = v.map((r, i) => { const o = { _f: i + 2 }; cols.forEach((c, j) => o[c] = r[j] instanceof Date ? (c === 'desde' || c === 'hasta' || c === 'fecha' ? ymd_(r[j]) : r[j].toISOString()) : r[j]); return o; }).filter(o => o[cols[0]] !== ''));
+  return (_memo[m] = v.map((r, i) => { const o = { _f: i + 2 }; cols.forEach((c, j) => o[c] = r[j] instanceof Date ? (c === 'desde' || c === 'hasta' || c === 'fecha' ? ymd_(r[j]) : r[j].toISOString()) : r[j]); return o; }).filter(o => o[cols[0]] !== ''));
 }
-function anade_(n, o) { hoja_(n).appendRow(HOJAS[n].map(c => o[c] === undefined ? '' : o[c])); delete _memo[n]; }
-function guarda_(n, o) { hoja_(n).getRange(o._f, 1, 1, HOJAS[n].length).setValues([HOJAS[n].map(c => o[c] === undefined ? '' : o[c])]); delete _memo[n]; }
-function borra_(n, o) { hoja_(n).deleteRow(o._f); delete _memo[n]; }
+function anade_(n, o) { hoja_(n).appendRow(HOJAS[n].map(c => o[c] === undefined ? '' : o[c])); delete _memo[tab_(n)]; }
+function guarda_(n, o) { hoja_(n).getRange(o._f, 1, 1, HOJAS[n].length).setValues([HOJAS[n].map(c => o[c] === undefined ? '' : o[c])]); delete _memo[tab_(n)]; }
+function borra_(n, o) { hoja_(n).deleteRow(o._f); delete _memo[tab_(n)]; }
 function id_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 12); }
 function ymd_(d) { return Utilities.formatDate(d, 'Europe/Madrid', 'yyyy-MM-dd'); }
 function hoy_() { return ymd_(new Date()); }
@@ -125,9 +138,13 @@ function esFecha_(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s)) && !isNaN(ne
 function suma_(s, n) { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function dsem_(s) { return (new Date(s + 'T12:00:00Z').getUTCDay() + 6) % 7; }   // 0 = lunes
 
-function ver_() { return Number(PropertiesService.getScriptProperties().getProperty('VER') || 1); }
-function toca_() { const P = PropertiesService.getScriptProperties(); P.setProperty('VER', String(Number(P.getProperty('VER') || 1) + 1)); }
-function admin_() { return PropertiesService.getScriptProperties().getProperty('ADMIN') || ''; }
+function verK_() { return _pan ? 'VER_' + _pan : 'VER'; }
+function ver_() { return Number(PropertiesService.getScriptProperties().getProperty(verK_()) || 1); }
+function toca_() { const P = PropertiesService.getScriptProperties(), k = verK_(); P.setProperty(k, String(Number(P.getProperty(k) || 1) + 1)); }
+function admin_() {
+  if (_pan) { const a = filas_('usuarios').filter(u => u.rol === 'admin' && u.estado === 'activo')[0]; return a ? a.email : ''; }
+  return PropertiesService.getScriptProperties().getProperty('ADMIN') || '';
+}
 function conf_() {
   const c = Object.assign({}, CONFIG_DEF);
   filas_('config').forEach(r => c[r.clave] = r.valor);
@@ -146,7 +163,7 @@ function freno_(clave, max) {
 }
 function sesion_(uid) {
   const tok = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
-  anade_('sesiones', { hash: sha_(tok), uid: uid, expira: Date.now() + SESION_DIAS * 864e5 });
+  anade_('sesiones', { hash: sha_(tok), uid: _pan ? _pan + '|' + uid : uid, expira: Date.now() + SESION_DIAS * 864e5 });
   return tok;
 }
 function yo_(d, soloAdmin) {
@@ -156,8 +173,11 @@ function yo_(d, soloAdmin) {
   if (!uid) {
     const s = filas_('sesiones').filter(x => x.hash === h)[0];
     if (!s || Number(s.expira) < Date.now()) throw new Error('Sesión caducada');
-    uid = s.uid; c.put('s_' + h, uid, 1800);
+    uid = String(s.uid); c.put('s_' + h, uid, 1800);
   }
+  const corte = uid.indexOf('|');
+  _pan = corte > 0 ? uid.slice(0, corte) : ''; if (corte > 0) uid = uid.slice(corte + 1);
+  if (_pan) licExige_();
   const u = filas_('usuarios').filter(x => x.id === uid)[0];
   if (!u || u.estado !== 'activo') { c.remove('s_' + h); throw new Error('Sesión caducada'); }
   if (soloAdmin && u.rol !== 'admin') throw new Error('Solo el administrador puede hacer esto');
@@ -195,7 +215,7 @@ function login_(d) {
     return { token: sesion_(a.id) };
   }
   const mail = email_(em), libre = freno_('lg_' + mail, 8);
-  const u = filas_('usuarios').filter(x => x.email === mail)[0];
+  const u = buscaMail_(mail);
   if (!u || !u.hash || hash_(pw, u.sal) !== u.hash) throw new Error(u && !u.hash ? 'Esta cuenta aún no tiene contraseña: pulsa «¿Olvidaste tu contraseña?» para crearla' : 'Correo o contraseña incorrectos');
   if (u.estado === 'pendiente') throw new Error('Tu cuenta está pendiente de que el administrador la apruebe');
   if (u.estado !== 'activo') throw new Error('Esta cuenta está desactivada');
@@ -207,7 +227,8 @@ function register_(d) {
   if (d.web) return { email: '' };                       // trampa para robots
   freno_('reg', 30);
   const mail = email_(d.email), nom = nombre_(d.nombre), pw = pw_(d.password), tel = tel_(d.telefono);
-  if (filas_('usuarios').some(u => u.email === mail)) throw new Error('Ya hay una cuenta con ese correo');
+  if (buscaMail_(mail)) throw new Error('Ya hay una cuenta con ese correo');
+  _pan = '';
   const sal = id_(), c = conf_();
   const n = filas_('usuarios').length;
   anade_('usuarios', { id: id_(), nombre: nom, email: mail, telefono: tel, hash: hash_(pw, sal), sal: sal, rol: 'empleado', estado: 'pendiente', diasAnio: c.diasAnio, color: COLORES[n % COLORES.length], patron: '', creado: new Date() });
@@ -217,7 +238,7 @@ function register_(d) {
 }
 function forgot_(d) {
   const mail = email_(d.email); freno_('fg_' + mail, 5);
-  const u = filas_('usuarios').filter(x => x.email === mail)[0];
+  const u = buscaMail_(mail);
   if (u && u.estado !== 'baja') {
     const cod = ('000000' + Math.floor(Math.random() * 1e6)).slice(-6);
     CacheService.getScriptCache().put('rc_' + sha_(mail).slice(0, 24), cod, 900);
@@ -229,7 +250,7 @@ function reset_(d) {
   const mail = email_(d.email), libre = freno_('rs_' + mail, 6), c = CacheService.getScriptCache(), k = 'rc_' + sha_(mail).slice(0, 24);
   const cod = c.get(k);
   if (!cod || cod !== String(d.code || '').trim()) throw new Error('El código no es correcto o ha caducado');
-  const pw = pw_(d.password), u = filas_('usuarios').filter(x => x.email === mail)[0];
+  const pw = pw_(d.password), u = buscaMail_(mail);
   if (!u) throw new Error('Cuenta no encontrada');
   u.sal = id_(); u.hash = hash_(pw, u.sal); guarda_('usuarios', u);
   c.remove(k); libre();
@@ -279,8 +300,9 @@ function me_(d) {
   const us = filas_('usuarios').filter(x => x.estado !== 'baja');
   const vac = filas_('vacaciones');
   const r = {
-    role: adm ? 'admin' : 'empleado', user: publico_(u), v: ver_(), hoy: hoy_(),
-    config: { empresa: c.empresa, diasAnio: c.diasAnio, computo: c.computo, appUrl: c.appUrl },
+    role: adm ? 'admin' : 'empleado', user: publico_(u), v: ver_(), hoy: hoy_(), sub: !!_pan, lic: _pan && adm ? licInfo_() : null,
+    config: { empresa: c.empresa, diasAnio: c.diasAnio, computo: c.computo, appUrl: c.appUrl, turnosVis: c.turnosVis === 'propios' ? 'propios' : 'todos', cambios: cambioModo_() },
+    cambios: cambiosPara_(u),
     tipos: tipos_(), festivos: filas_('festivos').map(f => ({ fecha: f.fecha, nombre: f.nombre })).sort((a, b) => a.fecha < b.fecha ? -1 : 1)
   };
   if (adm) {
@@ -369,13 +391,13 @@ function vacBorrar_(d) {
 
 /* ---------------- turnos ---------------- */
 function turnosGet_(d) {
-  yo_(d);
+  const u = yo_(d), priv = u.rol !== 'admin' && conf_().turnosVis === 'propios';   // cuadrante privado: cada empleado solo recibe lo suyo
   if (!esFecha_(d.desde) || !esFecha_(d.hasta)) throw new Error('Fechas no válidas');
-  return { v: ver_(), turnos: filas_('turnos').filter(t => t.fecha >= d.desde && t.fecha <= d.hasta).map(t => ({ fecha: t.fecha, uid: t.uid, tipo: String(t.tipo), nota: t.nota })) };
+  return { v: ver_(), turnos: filas_('turnos').filter(t => t.fecha >= d.desde && t.fecha <= d.hasta && (!priv || t.uid === u.id)).map(t => ({ fecha: t.fecha, uid: t.uid, tipo: String(t.tipo), nota: t.nota })) };
 }
 function quitaTurnos_(uid, desde, hasta) {
   const fs = filas_('turnos').filter(t => t.uid === uid && t.fecha >= desde && t.fecha <= hasta).sort((a, b) => b._f - a._f);
-  fs.forEach(t => hoja_('turnos').deleteRow(t._f)); delete _memo.turnos;
+  fs.forEach(t => hoja_('turnos').deleteRow(t._f)); delete _memo[tab_('turnos')];
 }
 function ponTurnos_(items) {
   const us = {}; filas_('usuarios').forEach(u => us[u.id] = 1);
@@ -392,7 +414,7 @@ function ponTurnos_(items) {
   });
   if (nuevos.length) h.getRange(h.getLastRow() + 1, 1, nuevos.length, 4).setValues(nuevos);
   borrar.sort((a, b) => b - a).forEach(f => h.deleteRow(f));
-  delete _memo.turnos;
+  delete _memo[tab_('turnos')];
 }
 function turnoSet_(d) { yo_(d, true); ponTurnos_([{ fecha: d.fecha, uid: d.uid, tipo: d.tipo, nota: d.nota }]); toca_(); return {}; }
 function turnosLote_(d) { yo_(d, true); if (!Array.isArray(d.items)) throw new Error('Nada que guardar'); ponTurnos_(d.items); toca_(); return {}; }
@@ -428,12 +450,12 @@ function empGuardar_(d) {
   if (d.id) {
     const u = filas_('usuarios').filter(x => x.id === d.id && x.rol !== 'admin')[0];
     if (!u) throw new Error('Empleado no encontrado');
-    if (filas_('usuarios').some(x => x.email === mail && x.id !== u.id)) throw new Error('Ya hay una cuenta con ese correo');
+    if (mailOcupado_(mail, u.id)) throw new Error('Ya hay una cuenta con ese correo');
     u.nombre = nom; u.email = mail; u.telefono = tel_(d.telefono); u.diasAnio = dias; u.color = String(d.color || u.color); u.patron = pat;
     guarda_('usuarios', u); toca_();
     return {};
   }
-  if (filas_('usuarios').some(x => x.email === mail)) throw new Error('Ya hay una cuenta con ese correo');
+  if (mailOcupado_(mail, '')) throw new Error('Ya hay una cuenta con ese correo');
   const tmp = claveTemp_(), sal = id_();
   anade_('usuarios', { id: id_(), nombre: nom, email: mail, telefono: tel_(d.telefono), hash: hash_(tmp, sal), sal: sal, rol: 'empleado', estado: 'activo', diasAnio: dias, color: String(d.color || COLORES[filas_('usuarios').length % COLORES.length]), patron: pat, creado: new Date() });
   toca_();
@@ -506,6 +528,8 @@ function configGuardar_(d) {
   if (d.empresa !== undefined) { nv.empresa = String(d.empresa).trim().slice(0, 40); if (!nv.empresa) throw new Error('Pon el nombre de la empresa'); }
   if (d.diasAnio !== undefined) nv.diasAnio = Math.max(0, Math.min(366, Number(d.diasAnio) || 0));
   if (d.computo !== undefined) nv.computo = d.computo === 'laborables' ? 'laborables' : 'naturales';
+  if (d.turnosVis !== undefined) nv.turnosVis = d.turnosVis === 'propios' ? 'propios' : 'todos';
+  if (d.cambios !== undefined) nv.cambios = ['libre', 'admin'].indexOf(d.cambios) >= 0 ? d.cambios : 'no';
   const fs = filas_('config');
   Object.keys(nv).forEach(k => { const f = fs.filter(x => x.clave === k)[0]; if (f) { f.valor = nv[k]; guarda_('config', f); } else anade_('config', { clave: k, valor: nv[k] }); });
   if (d.aplicarDias && nv.diasAnio !== undefined) filas_('usuarios').filter(u => u.rol !== 'admin' && u.estado !== 'baja').forEach(u => { u.diasAnio = nv.diasAnio; guarda_('usuarios', u); });
@@ -522,22 +546,22 @@ function totpEn_(sec, paso) {
   return ('000000' + (bin % 1e6)).slice(-6);
 }
 function totpOk_(sec, cod) { const p = Math.floor(Date.now() / 30000); for (let i = -1; i <= 1; i++) if (totpEn_(sec, p + i) === String(cod)) return true; return false; }
-function totpStatus_(d) { yo_(d, true); return { activo: !!PropertiesService.getScriptProperties().getProperty('TOTP') }; }
+function totpStatus_(d) { yo_(d, true); soloPrincipal_(); return { activo: !!PropertiesService.getScriptProperties().getProperty('TOTP') }; }
 function totpStart_(d) {
-  yo_(d, true);
+  yo_(d, true); soloPrincipal_();
   let s = ''; for (let i = 0; i < 32; i++) s += B32.charAt(Math.floor(Math.random() * 32));
   CacheService.getScriptCache().put('totp_new', s, 900);
   const c = conf_(), et = encodeURIComponent(c.empresa + ' Vacaciones');
   return { secret: s, uri: 'otpauth://totp/' + et + ':admin?secret=' + s + '&issuer=' + et };
 }
 function totpConfirm_(d) {
-  yo_(d, true);
+  yo_(d, true); soloPrincipal_();
   const s = CacheService.getScriptCache().get('totp_new');
   if (!s) throw new Error('Ha caducado. Vuelve a empezar');
   if (!totpOk_(s, String(d.code || '').trim())) throw new Error('El código no coincide. Revisa la hora del móvil y prueba otra vez');
   PropertiesService.getScriptProperties().setProperty('TOTP', s); return {};
 }
-function totpDisable_(d) { yo_(d, true); PropertiesService.getScriptProperties().deleteProperty('TOTP'); return {}; }
+function totpDisable_(d) { yo_(d, true); soloPrincipal_(); PropertiesService.getScriptProperties().deleteProperty('TOTP'); return {}; }
 
 /* ---------------- llave NFC (la guarda esta app) ---------------- */
 function llaveN_(s) { s = String(s || '').replace(/[^0-9a-f]/gi, '').toUpperCase(); if (s.length < 8 || s.length > 20) throw new Error('Llave no válida'); return s; }
@@ -576,16 +600,239 @@ function llaveEstado_(d) {
   if (o.estado === 'ok') { c.remove(k); return { estado: 'ok', token: sesion_(o.uid), nueva: o.nueva }; }
   return o;
 }
-function llaves_(d) { yo_(d, true); return { llaves: llavesLee_().map(k => '••••' + k.slice(-6)) }; }
+function llaves_(d) { yo_(d, true); soloPrincipal_(); return { llaves: llavesLee_().map(k => '••••' + k.slice(-6)) }; }
 function llaveBorrar_(d) {
-  yo_(d, true);
+  yo_(d, true); soloPrincipal_();
   const ls = llavesLee_(), i = Number(d.i);
   if (!(i >= 0 && i < ls.length)) throw new Error('Llave no encontrada');
   ls.splice(i, 1); PropertiesService.getScriptProperties().setProperty('LLAVES', JSON.stringify(ls)); return {};
 }
 function llaveAnadir_(d) {
-  yo_(d, true);
+  yo_(d, true); soloPrincipal_();
   const k = llaveN_(d.llave), ls = llavesLee_();
   if (ls.indexOf(k) >= 0) throw new Error('Esa llave ya estaba guardada');
   ls.push(k); PropertiesService.getScriptProperties().setProperty('LLAVES', JSON.stringify(ls)); return {};
+}
+
+/* =====================================================================
+   SUBPANELES · clientes con licencia
+   Cada subpanel guarda sus datos en pestañas «id · …» de esta misma hoja.
+   A qué subpanel pertenece cada persona lo decide su correo.
+   La licencia vive en el programa de Licencias; este script no sale a
+   internet: el navegador hace de mensajero y todo va firmado (HMAC) con
+   la clave LIC_KEY, que se vincula una sola vez desde la consola.
+   ===================================================================== */
+function paneles_() { const p = _pan; _pan = ''; const r = filas_('paneles'); _pan = p; return r; }
+function panel_(id) { return paneles_().filter(x => String(x.id) === String(id))[0]; }
+function soloPrincipal_() { if (_pan) throw new Error('No disponible en este panel'); }
+/* busca el correo en el panel principal y en todos los subpaneles; deja _pan apuntando a donde esté */
+function buscaMail_(mail) {
+  const sitios = [''].concat(paneles_().map(p => String(p.id)));
+  for (let i = 0; i < sitios.length; i++) { _pan = sitios[i]; const u = filas_('usuarios').filter(x => x.email === mail)[0]; if (u) return u; }
+  _pan = ''; return null;
+}
+function mailOcupado_(mail, salvoId) {
+  const aqui = _pan, sitios = [''].concat(paneles_().map(p => String(p.id)));
+  let hay = false;
+  sitios.forEach(pn => { _pan = pn; if (filas_('usuarios').some(x => x.email === mail && !(pn === aqui && x.id === salvoId))) hay = true; });
+  _pan = aqui; return hay;
+}
+
+/* ---------------- licencia del subpanel ---------------- */
+function licKey_() { return PropertiesService.getScriptProperties().getProperty('LIC_KEY') || ''; }
+function hmac_(k, t) { return Utilities.computeHmacSha256Signature(String(t), String(k), Utilities.Charset.UTF_8).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join(''); }
+const LIC_MAL = { vencida: 1, bloqueada: 1, inexistente: 1 };
+/* se llama en cada petición de un subpanel: sin un estado de licencia reciente y firmado, no se sirve nada */
+function licExige_() {
+  const p = panel_(_pan);
+  if (!p) throw new Error('Sesión caducada');
+  if (p.estado === 'suspendido') throw new Error('SUSP|');
+  if (!p.licencia || !licKey_()) return;
+  const v = CacheService.getScriptCache().get('lic_' + p.licencia);
+  if (v) { const o = JSON.parse(v); if (o.exp > Date.now()) { if (o.mal) throw new Error('LIC|' + p.licencia + '|mal'); return; } }
+  throw new Error('LIC|' + p.licencia);
+}
+/* el navegador trae el estado firmado por el programa de Licencias */
+function licEstado_(d) {
+  const k = licKey_(), e = d.est || {};
+  const base = ['estado', e.codigo, e.estado, e.vence || '', e.tipo || '', e.exp].join('|');
+  if (!k || !e.firma || hmac_(k, base) !== String(e.firma)) throw new Error('Estado de licencia no válido');
+  if (Number(e.exp) < Date.now()) throw new Error('Estado de licencia caducado');
+  const mal = !!LIC_MAL[e.estado];
+  CacheService.getScriptCache().put('lic_' + e.codigo, JSON.stringify({ exp: mal ? Date.now() + 60000 : Number(e.exp), mal: mal, estado: e.estado, vence: e.vence || '', tipo: e.tipo || '' }), mal ? 60 : 21600);
+  return { mal: mal };
+}
+function licInfo_() {
+  const p = panel_(_pan); if (!p || !p.licencia) return null;
+  const v = CacheService.getScriptCache().get('lic_' + p.licencia), o = v ? JSON.parse(v) : {};
+  return { codigo: String(p.licencia), vence: o.vence || '', tipo: o.tipo || String(p.tipo || '') };
+}
+
+/* ---------------- consola (solo el administrador del panel principal) ---------------- */
+function conAbrir_(d) {
+  yo_(d, true); soloPrincipal_();
+  const libre = freno_('con', 6), sec = PropertiesService.getScriptProperties().getProperty('TOTP');
+  if (!sec) throw new Error('SIN_TOTP');
+  if (!totpOk_(sec, String(d.code || ''))) throw new Error('Código incorrecto');
+  libre();
+  CacheService.getScriptCache().put('con_' + sha_(d.token), '1', 7200);
+  return {};
+}
+function con_(d) {
+  yo_(d, true); soloPrincipal_();
+  if (!CacheService.getScriptCache().get('con_' + sha_(d.token))) throw new Error('CON_CERRADA');
+}
+function panPub_(p) {
+  _pan = String(p.id);
+  const us = filas_('usuarios'), a = us.filter(u => u.rol === 'admin')[0];
+  _pan = '';
+  return { id: String(p.id), nombre: p.nombre, licencia: String(p.licencia || ''), estado: p.estado || 'activo', tipo: String(p.tipo || ''), precio: String(p.precio || ''),
+           admin: a ? a.email : '', empleados: us.filter(u => u.rol !== 'admin' && u.estado !== 'baja').length, creado: p.creado };
+}
+function panLista_(d) { con_(d); return { paneles: paneles_().map(panPub_), vinculada: !!licKey_() }; }
+function panCrear_(d) {
+  con_(d);
+  const nombre = String(d.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (nombre.length < 2) throw new Error('Escribe el nombre del panel');
+  const mail = email_(d.adminEmail), nomAdm = nombre_(d.adminNombre);
+  if (mailOcupado_(mail, '')) throw new Error('Ya hay una cuenta con ese correo');
+  let base = nombre.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 16) || 'panel', id = base, n = 2;
+  while (panel_(id) || HOJAS[id]) id = base + (n++);
+  anade_('paneles', { id: id, nombre: nombre, licencia: '', estado: 'activo', creado: new Date(), tipo: '', precio: '' });
+  _pan = id;
+  Object.keys(PROPIAS).forEach(h => hoja_(h));
+  hoja_('tipos').getRange(2, 1, TIPOS_DEF.length, TIPOS_DEF[0].length).setValues(TIPOS_DEF);
+  const cf = { empresa: nombre, diasAnio: 30, computo: 'naturales', appUrl: conf0_().appUrl };
+  hoja_('config').getRange(2, 1, 4, 2).setValues(Object.keys(cf).map(k => [k, cf[k]]));
+  const tmp = claveTemp_(), sal = id_();
+  anade_('usuarios', { id: id_(), nombre: nomAdm, email: mail, telefono: tel_(d.telefono), hash: hash_(tmp, sal), sal: sal, rol: 'admin', estado: 'activo', diasAnio: 0, color: COLORES[0], patron: '', creado: new Date() });
+  toca_();
+  const c = conf_(), enl = c.appUrl + '#entrar=' + Utilities.base64EncodeWebSafe(mail + '\n' + tmp).replace(/=+$/, '');
+  correo_(mail, 'Tu panel de Vacaciones y turnos ya está listo', 'Hola ' + nomAdm.split(' ')[0] + ', ya tienes tu panel de <b>' + limpia_(nombre) + '</b> para organizar las vacaciones y los turnos de tu equipo.<br><br>Correo: <b>' + mail + '</b><br>Contraseña temporal: <b style="font-family:monospace;font-size:17px">' + tmp + '</b><br><br><a href="' + enl + '" style="color:#22d3ee;font-weight:700">Entrar ahora</a><br><br>Cámbiala en <b>Ajustes</b> en cuanto entres. Desde <b>Equipo</b> puedes dar de alta a tus empleados.', c);
+  _pan = '';
+  return { item: panPub_(panel_(id)) };
+}
+function conf0_() { const p = _pan; _pan = ''; const c = conf_(); _pan = p; return c; }
+function panEstado_(d) {
+  con_(d);
+  const p = panel_(d.id); if (!p) throw new Error('Panel no encontrado');
+  if (['activo', 'suspendido'].indexOf(d.estado) < 0) throw new Error('Estado no válido');
+  p.estado = d.estado; guarda_('paneles', p);
+  return { item: panPub_(p) };
+}
+/* para verlo tal y como lo ve el cliente */
+function panEntrar_(d) {
+  con_(d);
+  const p = panel_(d.id); if (!p) throw new Error('Panel no encontrado');
+  _pan = String(p.id);
+  const a = filas_('usuarios').filter(u => u.rol === 'admin' && u.estado === 'activo')[0];
+  if (!a) { _pan = ''; throw new Error('Ese panel no tiene administrador'); }
+  const t = sesion_(a.id); _pan = '';
+  return { token: t };
+}
+/* vínculo con el programa de Licencias: la clave se genera aquí y solo viaja una vez */
+function licVincula_(d) {
+  con_(d);
+  const P = PropertiesService.getScriptProperties();
+  if (d.hecho) { P.setProperty('LIC_KEY', String(P.getProperty('LIC_KEY_N') || '')); P.deleteProperty('LIC_KEY_N'); return {}; }
+  const k = (Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  P.setProperty('LIC_KEY_N', k);
+  return { clave: k };
+}
+/* prepara la orden firmada para crear o cambiar la licencia de un subpanel */
+function panLicPide_(d) {
+  con_(d);
+  const p = panel_(d.id), k = licKey_(); if (!p) throw new Error('Panel no encontrado');
+  if (!k) throw new Error('SIN_VINCULO');
+  const pub = panPub_(p), o = { ts: Date.now(), subpanel: pub.id, codigo: pub.licencia, cliente: pub.nombre, email: pub.admin, tipo: d.tipo === 'vitalicia' ? 'vitalicia' : d.tipo === 'mensual' ? 'mensual' : '' };
+  if (d.precio !== undefined && d.precio !== '') { o.precio = Number(String(d.precio).replace(',', '.')) || 0; o.descuento = Number(String(d.descuento || 0).replace(',', '.')) || 0; }
+  const body = JSON.stringify(o);
+  return { body: body, firma: hmac_(k, body) };
+}
+function panLicPon_(d) {
+  con_(d);
+  const p = panel_(d.id), k = licKey_(), r = d.res || {}; if (!p) throw new Error('Panel no encontrado');
+  if (!k || hmac_(k, ['crear', r.codigo, String(p.id), r.ts].join('|')) !== String(r.firma)) throw new Error('La respuesta de Licencias no es válida');
+  p.licencia = String(r.codigo); if (d.tipo) p.tipo = d.tipo; if (d.precio !== undefined && d.precio !== '') p.precio = String(d.precio);
+  guarda_('paneles', p);
+  CacheService.getScriptCache().remove('lic_' + p.licencia);
+  return { item: panPub_(p) };
+}
+
+/* =====================================================================
+   CAMBIOS DE TURNO entre compañeros
+   Ajuste «cambios» de cada panel: no · libre (basta con que el compañero
+   acepte) · admin (además lo autoriza el administrador). Solo con el
+   cuadrante público. Un cambio intercambia los turnos de los dos en las
+   fechas indicadas.
+   ===================================================================== */
+function cambioModo_() { const c = conf_(); return c.turnosVis === 'propios' ? 'no' : (['libre', 'admin'].indexOf(c.cambios) >= 0 ? c.cambios : 'no'); }
+function cambioVivo_(x) { return x.estado === 'pendiente' || x.estado === 'aceptado'; }
+function cambiosPara_(u) {
+  const lim = Date.now() - 14 * 864e5;
+  return filas_('cambios').filter(x => (u.rol === 'admin' || x.de === u.id || x.a === u.id) && (cambioVivo_(x) || new Date(x.resuelto || x.creado).getTime() > lim))
+    .map(x => ({ id: x.id, de: x.de, fecha1: x.fecha1, a: x.a, fecha2: x.fecha2, estado: x.estado, nota: x.nota, creado: x.creado }));
+}
+function turnoDe_(uid, f) { return filas_('turnos').filter(t => t.uid === uid && t.fecha === f)[0] || { tipo: '', nota: '' }; }
+function deVac_(uid, f) { return filas_('vacaciones').some(v => v.uid === uid && v.estado === 'aprobada' && v.desde <= f && v.hasta >= f); }
+function usr_(id) { return filas_('usuarios').filter(x => x.id === id)[0] || { nombre: 'Empleado', email: '' }; }
+function cambioTxt_(x) { return x.fecha1 === x.fecha2 ? 'los turnos del <b>' + fTxt_(x.fecha1) + '</b>' : 'los turnos del <b>' + fTxt_(x.fecha1) + '</b> y del <b>' + fTxt_(x.fecha2) + '</b>'; }
+function cambioPedir_(d) {
+  const u = yo_(d), modo = cambioModo_();
+  if (u.rol === 'admin') throw new Error('El administrador cambia los turnos directamente en el cuadrante');
+  if (modo === 'no') throw new Error('Los cambios de turno no están activados');
+  const f1 = String(d.fecha1 || ''), f2 = String(d.fecha2 || d.fecha1 || '');
+  if (!esFecha_(f1) || !esFecha_(f2)) throw new Error('Fechas no válidas');
+  if (f1 < hoy_() || f2 < hoy_()) throw new Error('No se pueden cambiar turnos de días pasados');
+  const b = filas_('usuarios').filter(x => x.id === d.con && x.rol !== 'admin' && x.estado === 'activo')[0];
+  if (!b || b.id === u.id) throw new Error('Elige un compañero');
+  [f1, f2].forEach(f => { if (deVac_(u.id, f) || deVac_(b.id, f)) throw new Error('Uno de los dos está de vacaciones el ' + fTxt_(f)); });
+  if (![f1, f2].some(f => turnoDe_(u.id, f).tipo || turnoDe_(b.id, f).tipo)) throw new Error('No hay ningún turno asignado en esas fechas');
+  if (filas_('cambios').some(x => cambioVivo_(x) && x.de === u.id && x.a === b.id && x.fecha1 === f1 && x.fecha2 === f2)) throw new Error('Ya tienes una propuesta igual en curso');
+  const x = { id: id_(), de: u.id, fecha1: f1, a: b.id, fecha2: f2, estado: 'pendiente', nota: limpia_(String(d.nota || '')).slice(0, 120), creado: new Date(), resuelto: '' };
+  anade_('cambios', x); toca_();
+  correo_(b.email, u.nombre + ' te propone un cambio de turno', '<b>' + u.nombre + '</b> te propone intercambiar ' + cambioTxt_(x) + '.' + (x.nota ? '<br>«' + x.nota + '»' : '') + '<br><br>Entra en la app, sección <b>Turnos</b>, para aceptarlo o rechazarlo.');
+  return {};
+}
+function cambioHacer_(x) {
+  const fs = x.fecha1 === x.fecha2 ? [x.fecha1] : [x.fecha1, x.fecha2], items = [];
+  fs.forEach(f => {
+    if (deVac_(x.de, f) || deVac_(x.a, f)) throw new Error('Uno de los dos está de vacaciones el ' + fTxt_(f) + ': el cambio ya no se puede aplicar');
+    const ta = turnoDe_(x.de, f), tb = turnoDe_(x.a, f);
+    items.push({ fecha: f, uid: x.de, tipo: tb.tipo, nota: tb.nota }, { fecha: f, uid: x.a, tipo: ta.tipo, nota: ta.nota });
+  });
+  ponTurnos_(items);
+}
+function cambioCierra_(x, estado) { x.estado = estado; x.resuelto = new Date(); guarda_('cambios', x); toca_(); }
+function cambioResponder_(d) {
+  const u = yo_(d), x = filas_('cambios').filter(c => c.id === d.id && c.a === u.id && c.estado === 'pendiente')[0];
+  if (!x) throw new Error('Esa propuesta ya no está pendiente');
+  const de = usr_(x.de), c = conf_();
+  if (!d.ok) { cambioCierra_(x, 'rechazado'); correo_(de.email, 'Cambio de turno rechazado', '<b>' + u.nombre + '</b> no ha aceptado intercambiar ' + cambioTxt_(x) + '.', c); return {}; }
+  const modo = cambioModo_();
+  if (modo === 'no') throw new Error('Los cambios de turno ya no están activados');
+  if (modo === 'admin') {
+    cambioCierra_(x, 'aceptado');
+    correo_(admin_(), 'Cambio de turno pendiente de autorizar', '<b>' + de.nombre + '</b> y <b>' + u.nombre + '</b> quieren intercambiar ' + cambioTxt_(x) + '.<br>Entra en la app, sección <b>Turnos</b>, para autorizarlo o denegarlo.', c);
+    return {};
+  }
+  cambioHacer_(x); cambioCierra_(x, 'hecho');
+  correo_(de.email, 'Cambio de turno confirmado', '<b>' + u.nombre + '</b> ha aceptado: ya están intercambiados ' + cambioTxt_(x) + '.', c);
+  return {};
+}
+function cambioResolver_(d) {
+  yo_(d, true);
+  const x = filas_('cambios').filter(c => c.id === d.id && c.estado === 'aceptado')[0];
+  if (!x) throw new Error('Ese cambio ya no está pendiente de autorizar');
+  const de = usr_(x.de), a = usr_(x.a), c = conf_();
+  if (d.ok) cambioHacer_(x);
+  cambioCierra_(x, d.ok ? 'hecho' : 'rechazado');
+  [de, a].forEach(p => correo_(p.email, d.ok ? 'Cambio de turno autorizado' : 'Cambio de turno denegado', d.ok ? 'Ya están intercambiados ' + cambioTxt_(x) + ' entre <b>' + de.nombre + '</b> y <b>' + a.nombre + '</b>.' : 'No se ha autorizado intercambiar ' + cambioTxt_(x) + ' entre <b>' + de.nombre + '</b> y <b>' + a.nombre + '</b>.', c));
+  return {};
+}
+function cambioCancelar_(d) {
+  const u = yo_(d), x = filas_('cambios').filter(c => c.id === d.id && c.de === u.id && cambioVivo_(c))[0];
+  if (!x) throw new Error('Esa propuesta ya no se puede cancelar');
+  cambioCierra_(x, 'cancelado');
+  return {};
 }
