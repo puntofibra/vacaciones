@@ -796,7 +796,7 @@ function bindFechas(uidFn, devuelve) {
     const hh = $('#vh').value; $('#vh').min = d;
     if (!d || !hh) { el.innerHTML = '<span class="mut">Elige las fechas</span>'; return; }
     const n = diasDe(d, hh), u = uidFn(), s = u ? saldo(u, d.slice(0, 4)) : null, q = s ? s.quedan + ((devuelve || {})[d.slice(0, 4)] || 0) - (n.porAnio[d.slice(0, 4)] || 0) : 0;
-    el.innerHTML = `<b class="gt">${n.total}</b>día${n.total === 1 ? '' : 's'} de vacaciones${s ? `<br><small class="mut" style="${q < 0 ? 'color:var(--bad)' : ''}">${q < 0 ? '<img class="ic" src="icons/aviso.png" alt=""> Faltan ' + (-q) + ' días en ' + d.slice(0, 4) : 'Quedarán ' + q + ' días en ' + d.slice(0, 4)}</small>` : ''}`;
+    el.innerHTML = `<b class="gt">${n.total}</b>día${n.total === 1 ? '' : 's'} de vacaciones${s ? `<br><small class="mut" style="${q < 0 ? 'color:var(--bad)' : ''}">${q < 0 ? '<img class="ic" src="icons/aviso.png" alt=""> Ya no le quedan días en ' + d.slice(0, 4) + ': se pasa en ' + (-q) + (q === -1 ? ' día' : ' días') : (q === 1 ? 'Le quedará 1 día' : 'Le quedarán ' + q + ' días') + ' en ' + d.slice(0, 4)}</small>` : ''}`;
   };
   ['vd', 'vh', 'vu'].forEach(i => { const e = $('#' + i); if (e) e.addEventListener('input', up); }); up();
 }
