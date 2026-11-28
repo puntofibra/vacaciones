@@ -68,7 +68,7 @@ const ACCIONES = {
   login: login_, register: register_, forgot: forgot_, reset: reset_, logout: logout_,
   me: me_, ver: d => ({ v: ver_() }),
   passCambiar: passCambiar_, perfil: perfil_,
-  vacPedir: vacPedir_, vacCrear: vacCrear_, vacResolver: vacResolver_, vacCancelar: vacCancelar_, vacBorrar: vacBorrar_,
+  vacPedir: vacPedir_, vacCrear: vacCrear_, vacEditar: vacEditar_, vacResolver: vacResolver_, vacCancelar: vacCancelar_, vacBorrar: vacBorrar_,
   turnosGet: turnosGet_, turnoSet: turnoSet_, turnosLote: turnosLote_, turnosAvisar: turnosAvisar_,
   empGuardar: empGuardar_, empEstado: empEstado_, empBorrar: empBorrar_, empReenviar: empReenviar_,
   tipoGuardar: tipoGuardar_, tipoBorrar: tipoBorrar_, festivoGuardar: festivoGuardar_, festivoBorrar: festivoBorrar_,
@@ -359,6 +359,21 @@ function vacCrear_(d) {
   anade_('vacaciones', { id: id_(), uid: u.id, desde: d.desde, hasta: d.hasta, estado: 'aprobada', nota: String(d.nota || '').slice(0, 300), creadaPor: 'admin', creado: new Date(), resueltoPor: a.nombre, resuelto: new Date(), motivo: '' });
   quitaTurnos_(u.id, d.desde, d.hasta); toca_();
   if (d.avisar) correo_(u.email, 'Vacaciones apuntadas', 'Te han apuntado vacaciones del <b>' + fTxt_(d.desde) + '</b> al <b>' + fTxt_(d.hasta) + '</b> (' + k.dias + ' días).', k.c);
+  return {};
+}
+/* el administrador corrige unas vacaciones ya aprobadas: fechas o nota */
+function vacEditar_(d) {
+  yo_(d, true);
+  const v = filas_('vacaciones').filter(x => x.id === d.id && x.estado === 'aprobada')[0];
+  if (!v) throw new Error('Esas vacaciones ya no están aprobadas');
+  const u = filas_('usuarios').filter(x => x.id === v.uid)[0];
+  if (!u) throw new Error('Empleado no encontrado');
+  const k = vacValida_(u, d.desde, d.hasta, !d.forzar, v.id), antes = fTxt_(v.desde) + ' al ' + fTxt_(v.hasta), cambian = v.desde !== d.desde || v.hasta !== d.hasta;
+  v.desde = d.desde; v.hasta = d.hasta; v.nota = String(d.nota || '').slice(0, 300);
+  guarda_('vacaciones', v);
+  if (cambian) quitaTurnos_(u.id, v.desde, v.hasta);
+  toca_();
+  if (d.avisar && cambian) correo_(u.email, 'Cambio en tus vacaciones', 'Tus vacaciones del ' + antes + ' pasan a ser del <b>' + fTxt_(v.desde) + '</b> al <b>' + fTxt_(v.hasta) + '</b> (' + k.dias + ' días).', k.c);
   return {};
 }
 function vacResolver_(d) {
