@@ -1295,7 +1295,7 @@ async function conEntra(v) {
 addEventListener('keydown', e => {
   if (CON.el || e.ctrlKey || e.metaKey || e.altKey || !e.key || e.key.length !== 1) return;
   CON.buf = (CON.buf + e.key.toLowerCase()).slice(-7);
-  if (CON.buf === 'consola' && S.d && adm() && !S.d.sub) { CON.buf = ''; const t = e.target; if (t && t.value !== undefined && /consol$/i.test(t.value)) { e.preventDefault(); t.value = t.value.slice(0, -6); } conAbre(); }
+  if (CON.buf === 'consola' && S.d && adm() && !S.d.sub) { CON.buf = ''; e.preventDefault(); const t = e.target; if (t && t.value !== undefined && /consol$/i.test(t.value)) { e.preventDefault(); t.value = t.value.slice(0, -6); } conAbre(); }
 });
 addEventListener('input', e => { const t = e.target; if (CON.el || !S.d || !adm() || S.d.sub || !t || typeof t.value !== 'string' || !/consola$/i.test(t.value)) return; t.value = t.value.slice(0, -7); conAbre(); });
 // de vuelta al panel propio después de entrar en el de un cliente
