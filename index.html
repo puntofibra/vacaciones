@@ -1119,11 +1119,16 @@ async function licApi(o) {
   const r = await fetch(CFG.LIC_API, { method: 'POST', credentials: 'omit', cache: 'no-store', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ a: 'sub', app: CFG.APP_ID || 'vacaciones' }, o)) });
   return r.json();
 }
+// trae el estado de la licencia y, si la cuota por empleado ha cambiado, la pone al día antes de enseñarla
+async function licFresca(cod) {
+  const pide = async () => { let e; try { e = await licApi({ op: 'estado', codigo: cod }); } catch (x) { throw new Error('No se ha podido comprobar la licencia. Revisa tu conexión'); } if (!e || !e.ok) throw new Error('No se ha podido comprobar la licencia'); return e; };
+  const manda = e => call0('licEstado', { est: { codigo: e.codigo, estado: e.estado, vence: e.vence, tipo: e.tipo, exp: e.exp, firma: e.firma, precio: e.precio } });
+  let e = await pide(), r = await manda(e);
+  if (r.sync) { try { const x = await licApi({ op: 'crear', body: r.sync.body, firma: r.sync.firma }); if (x && x.ok) { e = await pide(); r = await manda(e); } } catch (x) {} }
+  return { e, r };
+}
 async function licTrae(cod) {
-  let e;
-  try { e = await licApi({ op: 'estado', codigo: cod }); } catch (x) { throw new Error('No se ha podido comprobar la licencia. Revisa tu conexión'); }
-  if (!e || !e.ok) throw new Error('No se ha podido comprobar la licencia');
-  const r = await call0('licEstado', { est: { codigo: e.codigo, estado: e.estado, vence: e.vence, tipo: e.tipo, exp: e.exp, firma: e.firma } });
+  const f = await licFresca(cod), e = f.e, r = f.r;
   LICD = e;
   if (r.mal) licPantalla(e); else if ($('#licov') && !$('#licov .lx')) { $('#licov').remove(); location.reload(); }
   return r;
@@ -1161,7 +1166,7 @@ function licPantalla(L, cerrable) {
 function licCard() {
   const l = S.d.lic;
   if (!l) return '';
-  return `<div class="glass glow rise" style="--i:7"><h3 class="h3"><img class="ic" src="icons/auth.png" alt=""> Licencia del panel</h3><p class="mut" style="font-size:13px;margin-top:0">${l.tipo === 'vitalicia' ? 'Licencia vitalicia.' : l.vence ? 'Suscripción activa hasta el ' + fEs(l.vence) + '.' : 'Suscripción mensual.'} Código: <b style="font-family:ui-monospace,monospace">${esc(l.codigo)}</b></p><button class="btn ghost" onclick="act(this,async()=>{const e=await licApi({op:'estado',codigo:'${esc(l.codigo)}'});if(!e||!e.ok)throw new Error('No se ha podido consultar la licencia');licPantalla(e,true)})">Ver o renovar la licencia</button></div>`;
+  return `<div class="glass glow rise" style="--i:7"><h3 class="h3"><img class="ic" src="icons/auth.png" alt=""> Licencia del panel</h3><p class="mut" style="font-size:13px;margin-top:0">${l.tipo === 'vitalicia' ? 'Licencia vitalicia.' : l.vence ? 'Suscripción activa hasta el ' + fEs(l.vence) + '.' : 'Suscripción mensual.'} Código: <b style="font-family:ui-monospace,monospace">${esc(l.codigo)}</b></p>${l.plan ? `<div class="glass" style="padding:12px 14px;margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:12px"><span style="font-size:13.5px">Tu cuota actual<br><small class="mut">${l.plan.empleados === 1 ? '1 empleado' : l.plan.empleados + ' empleados'} en el equipo</small></span><b class="gt" style="font-size:24px;white-space:nowrap">${eur(l.plan.cuota)}<small class="mut" style="font-size:12px;font-weight:600"> / mes</small></b></div><p class="mut" style="font-size:12.5px;margin-top:0">Pagas según el tamaño de tu equipo: 1 € al mes por empleado los tres primeros y 0,50 € por cada uno a partir del cuarto. Si das de alta a alguien más, este mes no pagas nada extra por él: tu cuota pasará a ${eur(l.plan.siguiente)} al mes en la siguiente renovación.</p>` : ''}<button class="btn ghost" onclick="act(this,async()=>{const f=await licFresca('${esc(l.codigo)}');licPantalla(f.e,true)})">Ver o renovar la licencia</button></div>`;
 }
 
 /* ═════════ CONSOLA ═════════ */
@@ -1172,7 +1177,8 @@ function conDi(t, c = '') { const d = document.createElement('div'); d.className
 function conPide(etq, paso) { CON.paso = paso; $('#conpr').textContent = etq + '>'; $('#conin').value = ''; $('#conin').focus(); }
 function conCierra() { if (CON.el) CON.el.remove(); CON.el = null; CON.paso = ''; }
 function conAbre() {
-  if (CON.el || !S.d || !adm() || S.d.sub) return;
+  const dentro = !!(S.d && S.d.sub && localStorage.getItem(TKM));
+  if (CON.el || !S.d || !adm() || (S.d.sub && !dentro)) return;
   const o = document.createElement('div'); o.id = 'con'; CON.el = o;
   o.innerHTML = '<div id="conlog"></div><div class="cr"><span id="conpr">C:\\></span><input id="conin" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>';
   document.body.appendChild(o);
@@ -1185,6 +1191,7 @@ function conAbre() {
   o.addEventListener('pointerdown', e => { if (e.target.id !== 'conin') setTimeout(() => $('#conin') && $('#conin').focus(), 0); });
   $('#conin').addEventListener('keydown', e => { if (e.key === 'Enter') { const v = $('#conin').value.trim(); $('#conin').value = ''; conEntra(v); } else if (e.key === 'Escape') conCierra(); });
   conDi('FUTURMOVIL OS [VERSIÓN 5.2]', 'g'); conDi('(C) FUTURMOVIL. SISTEMA DE GESTIÓN DE PANELES Y LICENCIAS.', 'd'); conDi('');
+  if (dentro) { const mio = localStorage.getItem(TKM + 'n') || ''; conDi('ESTÁS VIENDO EL PANEL DE ' + conTxt(S.d.config.empresa) + ' COMO SU ADMINISTRADOR.', 'y'); conDi('ESCRIBE «' + conTxt(mio || 'VOLVER') + '» PARA VOLVER A TU PANEL.', 'd'); return conPide('C:\\' + conTxt(S.d.config.empresa), 'sub'); }
   conDi('ACCESO RESTRINGIDO. IDENTIFÍCATE CON TU CÓDIGO DE AUTENTICACIÓN.', 'y');
   conPide('PASSWORD', 'pass');
 }
@@ -1196,14 +1203,21 @@ async function conApi(a, d) {
 function conMenu() { CON.sel = null; conPide('C:\\', 'cmd'); }
 function conAyuda() {
   conDi('COMANDOS DISPONIBLES', 'g');
-  [['PANEL', 'LISTA LOS PANELES DE CLIENTE: CREAR, ENTRAR, LICENCIA Y SUSPENSIÓN'], ['VINCULAR', 'ENLAZA ESTA APP CON EL PROGRAMA DE LICENCIAS (SOLO LA PRIMERA VEZ)'], ['LICENCIAS', 'ABRE EL PROGRAMA DE LICENCIAS'], ['CLS', 'LIMPIA LA PANTALLA'], ['SALIR', 'CIERRA LA CONSOLA']].forEach(c => conDi('   ' + (c[0] + '          ').slice(0, 11) + c[1], 'd'));
+  [['PANEL', 'LISTA LOS PANELES DE CLIENTE: CREAR, ENTRAR, LICENCIA Y SUSPENSIÓN'], ['<NOMBRE>', 'ESCRIBE EL NOMBRE DE UN PANEL PARA ENTRAR EN ÉL COMO SU ADMINISTRADOR'], ['VINCULAR', 'ENLAZA ESTA APP CON EL PROGRAMA DE LICENCIAS (SOLO LA PRIMERA VEZ)'], ['LICENCIAS', 'ABRE EL PROGRAMA DE LICENCIAS'], ['CLS', 'LIMPIA LA PANTALLA'], ['SALIR', 'CIERRA LA CONSOLA']].forEach(c => conDi('   ' + (c[0] + '          ').slice(0, 11) + c[1], 'd'));
+}
+const conClave = t => String(t || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+async function conEntraPanel(x) {
+  conDi('ABRIENDO EL PANEL DE ' + conTxt(x.nombre) + '…', 'd');
+  const r = await conApi('panEntrar', { id: x.id });
+  localStorage.setItem(TKM, S.token); localStorage.setItem(TKM + 'n', S.d.config.empresa); S.token = r.token; localStorage.setItem(TK, r.token);
+  conCierra(); S.d = null; S.tr = null; S.tab = 'inicio'; return boot();
 }
 async function conPaneles() {
   conDi('CONSULTANDO PANELES…', 'd');
   const r = await conApi('panLista'); CON.lista = r.paneles; CON.vinc = r.vinculada;
   conDi('PANELES DE CLIENTE', 'g');
   if (!r.paneles.length) conDi('   TODAVÍA NO HAY NINGÚN PANEL CREADO.', 'd');
-  r.paneles.forEach((x, i) => conDi('   ' + (i + 1) + ' - ' + conTxt(x.nombre) + '  ·  ' + x.admin + '  ·  ' + x.empleados + ' EMPLEADO' + (x.empleados === 1 ? '' : 'S') + '  ·  LICENCIA: ' + (x.licencia ? x.licencia + (x.tipo === 'vitalicia' ? ' (VITALICIA)' : x.precio ? ' (' + eur(x.precio) + '/MES)' : '') : 'SIN CREAR') + (x.estado === 'suspendido' ? '  ·  SUSPENDIDO' : ''), x.estado === 'suspendido' ? 'r' : 'y'));
+  r.paneles.forEach((x, i) => conDi('   ' + (i + 1) + ' - ' + conTxt(x.nombre) + '  ·  ' + x.admin + '  ·  ' + x.empleados + ' EMPLEADO' + (x.empleados === 1 ? '' : 'S') + '  ·  LICENCIA: ' + (x.licencia ? x.licencia + (x.tipo === 'vitalicia' ? ' (VITALICIA)' : x.tipo === 'empleados' ? ' (POR EMPLEADO: ' + eur(x.precio) + '/MES)' : x.precio ? ' (' + eur(x.precio) + '/MES)' : '') : 'SIN CREAR') + (x.estado === 'suspendido' ? '  ·  SUSPENDIDO' : ''), x.estado === 'suspendido' ? 'r' : 'y'));
   conDi('   N - NUEVO PANEL', 'y'); conDi('   0 - VOLVER', 'd');
   if (!r.vinculada) conDi('AVISO: ESTA APP AÚN NO ESTÁ VINCULADA AL PROGRAMA DE LICENCIAS. EJECUTA «VINCULAR» ANTES DE CREAR LICENCIAS.', 'r');
   conPide('PANEL', 'lista');
@@ -1221,11 +1235,12 @@ function conPanel(x) {
 async function conLicGuarda() {
   const x = CON.sel, t = CON.tmp;
   conDi('REGISTRANDO LA LICENCIA EN EL PROGRAMA DE LICENCIAS…', 'd');
-  const o = await conApi('panLicPide', { id: x.id, tipo: t.tipo, precio: t.tipo === 'mensual' ? t.precio : '', descuento: t.dto || 0 });
+  const o = await conApi('panLicPide', { id: x.id, tipo: t.tipo, precio: t.tipo === 'mensual' ? t.precio : '', descuento: t.dto || 0 }), prueba = t.tipo === 'empleados' && !x.licencia;
   const r = await licApi({ op: 'crear', body: o.body, firma: o.firma });
   if (!r || !r.ok) throw new Error(r && r.error === 'SIN_VINCULO' ? 'SIN_VINCULO' : (r && r.error) || 'El programa de Licencias no responde');
   const g = await conApi('panLicPon', { id: x.id, res: { codigo: r.codigo, ts: r.ts, firma: r.firma }, tipo: t.tipo, precio: t.tipo === 'mensual' ? t.precio : '' });
-  conDi('LICENCIA ' + (r.nueva ? 'CREADA' : 'ACTUALIZADA') + ': ' + r.codigo + (t.tipo === 'vitalicia' ? '  ·  VITALICIA' : '  ·  ' + eur(t.precio) + ' AL MES' + (t.dto ? ' (DESCUENTO DE ' + eur(t.dto) + ' YA APLICADO)' : '')), 'g');
+  conDi('LICENCIA ' + (r.nueva ? 'CREADA' : 'ACTUALIZADA') + ': ' + r.codigo + (t.tipo === 'vitalicia' ? '  ·  VITALICIA' : t.tipo === 'empleados' ? '  ·  TARIFA POR EMPLEADO: AHORA ' + eur(g.item.precio) + ' AL MES' + (prueba ? '  ·  15 DÍAS GRATIS' : '') : '  ·  ' + eur(t.precio) + ' AL MES' + (t.dto ? ' (DESCUENTO DE ' + eur(t.dto) + ' YA APLICADO)' : '')), 'g');
+  if (t.tipo === 'empleados') conDi('LA CUOTA SE AJUSTA SOLA AL NÚMERO DE EMPLEADOS: 1 € AL MES POR EMPLEADO LOS TRES PRIMEROS Y 0,50 € CADA UNO DESDE EL CUARTO. UN EMPLEADO NUEVO NO SE COBRA HASTA LA SIGUIENTE RENOVACIÓN.' + (prueba ? ' PASADOS LOS 15 DÍAS DE PRUEBA, SI NO HA PAGADO POR MYPOS, EL PANEL SE BLOQUEA CON LA PANTALLA DE PAGO.' : ''), 'd');
   conDi(t.tipo === 'vitalicia' ? 'LA TIENES EN TU PROGRAMA DE LICENCIAS › APLICACIONES › VACACIONES Y TURNOS. PUEDES PASARLA A MENSUAL CUANDO QUIERAS.' : 'LA TIENES EN TU PROGRAMA DE LICENCIAS › APLICACIONES › VACACIONES Y TURNOS. SI EL CLIENTE NO PAGA, SU PANEL SE BLOQUEA CON UNA PANTALLA DE PAGO Y SE REACTIVA SOLO AL RECIBIR EL PAGO CON SU CÓDIGO.', 'd');
   conPanel(g.item);
 }
@@ -1242,6 +1257,12 @@ async function conEntra(v) {
       conDi('ACCESO CONCEDIDO. BIENVENIDO, ADMINISTRADOR.', 'g'); conDi('ESCRIBE «AYUDA» PARA VER LOS COMANDOS.', 'd');
       return conMenu();
     }
+    if (paso === 'sub') {
+      if (!V) return;
+      const mio = localStorage.getItem(TKM + 'n') || '';
+      if (V === 'VOLVER' || V === 'PRINCIPAL' || (mio && conClave(v) === conClave(mio))) { conDi('VOLVIENDO A TU PANEL…', 'd'); return conVuelve(); }
+      return conDi('ESTÁS DENTRO DEL PANEL DE UN CLIENTE. ESCRIBE «' + conTxt(mio || 'VOLVER') + '» PARA VOLVER AL TUYO.', 'r');
+    }
     if (paso === 'cmd') {
       if (!V) return;
       if (V === 'AYUDA' || V === 'HELP' || V === '?') return conAyuda();
@@ -1254,7 +1275,8 @@ async function conEntra(v) {
         await conApi('licVincula', { hecho: true });
         conDi('VÍNCULO ESTABLECIDO. YA PUEDES CREAR LICENCIAS DESDE EL COMANDO «PANEL».', 'g'); return;
       }
-      return conDi('«' + V + '» NO SE RECONOCE COMO UN COMANDO. ESCRIBE «AYUDA».', 'r');
+      { const k = conClave(v), ps = k ? (await conApi('panLista')).paneles : [], x = ps.filter(q => conClave(q.nombre) === k || conClave(q.id) === k)[0] || (ps.filter(q => conClave(q.nombre).indexOf(k) === 0).length === 1 ? ps.filter(q => conClave(q.nombre).indexOf(k) === 0)[0] : null); if (x) return await conEntraPanel(x); }
+      return conDi('«' + V + '» NO SE RECONOCE COMO UN COMANDO NI COMO UN PANEL. ESCRIBE «AYUDA».', 'r');
     }
     if (paso === 'lista') {
       if (V === '0' || V === 'VOLVER' || !V) return conMenu();
@@ -1279,19 +1301,16 @@ async function conEntra(v) {
       conDi('PANEL ' + conTxt(r.item.nombre) + ' CREADO. ACCESO ENVIADO A ' + r.item.admin + '.', 'g');
       CON.sel = r.item; CON.tmp = {};
       conDi('AHORA, SU LICENCIA (SE GUARDA EN TU PROGRAMA DE LICENCIAS).', 'w');
-      conDi('   1 - MENSUAL', 'y'); conDi('   2 - VITALICIA', 'y'); conDi('   0 - DEJARLA PARA MÁS TARDE', 'd');
+      conDi('   1 - MENSUAL DE PRECIO FIJO', 'y'); conDi('   2 - VITALICIA', 'y'); conDi('   3 - TARIFA POR EMPLEADO, CON 15 DÍAS GRATIS (RECOMENDADA)', 'y'); conDi('   0 - DEJARLA PARA MÁS TARDE', 'd');
       return conPide('TIPO DE LICENCIA', 'l1');
     }
     if (paso === 'panel') {
       const x = CON.sel;
       if (V === '0' || V === 'VOLVER' || !V) return await conPaneles();
       if (V === '1') {
-        conDi('ABRIENDO EL PANEL DE ' + conTxt(x.nombre) + '…', 'd');
-        const r = await conApi('panEntrar', { id: x.id });
-        localStorage.setItem(TKM, S.token); S.token = r.token; localStorage.setItem(TK, r.token);
-        conCierra(); S.d = null; S.tr = null; S.tab = 'inicio'; return boot();
+        return await conEntraPanel(x);
       }
-      if (V === '2') { CON.tmp = {}; conDi('LICENCIA DE ' + conTxt(x.nombre), 'g'); conDi('   1 - MENSUAL', 'y'); conDi('   2 - VITALICIA', 'y'); conDi('   0 - VOLVER', 'd'); return conPide('TIPO DE LICENCIA', 'l1'); }
+      if (V === '2') { CON.tmp = {}; conDi('LICENCIA DE ' + conTxt(x.nombre), 'g'); conDi('   1 - MENSUAL DE PRECIO FIJO', 'y'); conDi('   2 - VITALICIA', 'y'); conDi('   3 - TARIFA POR EMPLEADO' + (x.licencia ? '' : ', CON 15 DÍAS GRATIS'), 'y'); conDi('   0 - VOLVER', 'd'); return conPide('TIPO DE LICENCIA', 'l1'); }
       if (V === '3') { const r = await conApi('panEstado', { id: x.id, estado: x.estado === 'suspendido' ? 'activo' : 'suspendido' }); conDi(r.item.estado === 'suspendido' ? 'PANEL SUSPENDIDO. SUS USUARIOS VERÁN EL AVISO DE SUSPENSIÓN HASTA QUE LO REACTIVES.' : 'PANEL REACTIVADO.', r.item.estado === 'suspendido' ? 'r' : 'g'); return conPanel(r.item); }
       return conDi('OPCIÓN NO VÁLIDA.', 'r');
     }
@@ -1299,7 +1318,8 @@ async function conEntra(v) {
       if (V === '0' || !V) return conPanel(CON.sel);
       if (V === '2' || V === 'VITALICIA') { CON.tmp = { tipo: 'vitalicia' }; return await conLicGuarda(); }
       if (V === '1' || V === 'MENSUAL') { CON.tmp = { tipo: 'mensual' }; return conPide('PRECIO AL MES EN EUROS (EJ.: 9,90)', 'l2'); }
-      return conDi('ELIGE 1 (MENSUAL) O 2 (VITALICIA).', 'r');
+      if (V === '3' || V === 'EMPLEADOS') { CON.tmp = { tipo: 'empleados' }; conDi('1 € AL MES POR EMPLEADO LOS TRES PRIMEROS Y 0,50 € CADA UNO DESDE EL CUARTO.', 'd'); return await conLicGuarda(); }
+      return conDi('ELIGE 1 (PRECIO FIJO), 2 (VITALICIA) O 3 (POR EMPLEADO).', 'r');
     }
     if (paso === 'l2') { const n = Number(v.replace(',', '.')); if (!(n > 0)) return conDi('ESCRIBE UN PRECIO VÁLIDO, POR EJEMPLO 9,90.', 'r'); CON.tmp.precio = n; conDi('SI QUIERES MOSTRARLE UN DESCUENTO, ESCRIBE CUÁNTOS EUROS SE DESCUENTAN DE ESE PRECIO. PULSA INTRO PARA NO APLICAR NINGUNO.', 'd'); return conPide('DESCUENTO', 'l3'); }
     if (paso === 'l3') { const n = v ? Number(v.replace(',', '.')) : 0; if (!(n >= 0) || n >= CON.tmp.precio) return conDi('EL DESCUENTO DEBE SER MENOR QUE EL PRECIO.', 'r'); CON.tmp.dto = n; return await conLicGuarda(); }
@@ -1313,16 +1333,22 @@ async function conEntra(v) {
 addEventListener('keydown', e => {
   if (CON.el || e.ctrlKey || e.metaKey || e.altKey || !e.key || e.key.length !== 1) return;
   CON.buf = (CON.buf + e.key.toLowerCase()).slice(-7);
-  if (CON.buf === 'consola' && S.d && adm() && !S.d.sub) { CON.buf = ''; e.preventDefault(); const t = e.target; if (t && t.value !== undefined && /consol$/i.test(t.value)) { e.preventDefault(); t.value = t.value.slice(0, -6); } conAbre(); }
+  if (CON.buf === 'consola' && S.d && adm() && (!S.d.sub || localStorage.getItem(TKM))) { CON.buf = ''; e.preventDefault(); const t = e.target; if (t && t.value !== undefined && /consol$/i.test(t.value)) { e.preventDefault(); t.value = t.value.slice(0, -6); } conAbre(); }
 });
-addEventListener('input', e => { const t = e.target; if (CON.el || !S.d || !adm() || S.d.sub || !t || typeof t.value !== 'string' || !/consola$/i.test(t.value)) return; t.value = t.value.slice(0, -7); conAbre(); });
+addEventListener('input', e => { const t = e.target; if (CON.el || !S.d || !adm() || (S.d.sub && !localStorage.getItem(TKM)) || !t || typeof t.value !== 'string' || !/consola$/i.test(t.value)) return; t.value = t.value.slice(0, -7); conAbre(); });
 // de vuelta al panel propio después de entrar en el de un cliente
+function conVuelve() {
+  const mine = localStorage.getItem(TKM), suyo = S.token, b = $('#volver'); if (!mine) return;
+  localStorage.removeItem(TKM); localStorage.removeItem(TKM + 'n');
+  fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'logout', token: suyo, rid: 'lo' + Date.now() }) }).catch(() => {});
+  S.token = mine; localStorage.setItem(TK, mine); if (b) b.remove(); conCierra(); S.d = null; S.tr = null; S.tab = 'inicio'; boot();
+}
 function volverPill() {
   const m = localStorage.getItem(TKM), v = $('#volver');
   if (!m || !S.d || !S.d.sub) { if (v) v.remove(); if (m && S.d && !S.d.sub) localStorage.removeItem(TKM); return; }
   if (v) return;
   const b = document.createElement('button'); b.id = 'volver'; b.textContent = 'Viendo el panel de ' + S.d.config.empresa + ' · Volver al mío';
-  b.onclick = () => { const mine = localStorage.getItem(TKM), suyo = S.token; localStorage.removeItem(TKM); fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'logout', token: suyo, rid: 'lo' + Date.now() }) }).catch(() => {}); S.token = mine; localStorage.setItem(TK, mine); b.remove(); S.d = null; S.tr = null; S.tab = 'inicio'; boot(); };
+  b.onclick = conVuelve;
   document.body.appendChild(b);
 }
 
