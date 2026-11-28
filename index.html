@@ -167,7 +167,7 @@ label.chk{display:flex;gap:10px;align-items:center;text-transform:none;letter-sp
 
 /* calendario mensual */
 .cal-h{display:flex;align-items:center;gap:8px;margin-bottom:12px}
-.cal-h b{flex:1;font-size:18px;text-transform:capitalize}
+.cal-h b{flex:1;font-size:18px}
 .ib{width:38px;height:38px;border-radius:12px;border:1px solid var(--bd);background:var(--glass);cursor:pointer;display:grid;place-items:center;font-size:17px;transition:background .2s,transform .15s;flex:none}
 .ib:hover{background:rgba(255,255,255,.12)}.ib:active{transform:scale(.92)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
@@ -196,7 +196,7 @@ table.q{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
 .q th b{display:block;font-size:17px;color:#fff}
 .q th.hoy b{color:var(--a);text-shadow:0 0 14px var(--a)}
 .q th.fe b{color:var(--c)}
-.q .who{position:sticky;left:0;z-index:2;text-align:left;background:rgba(10,14,26,.96);min-width:150px;padding:8px 10px;border-right:1px solid var(--bd)}
+.q .who{position:sticky;left:0;z-index:2;text-align:left;background:rgba(10,14,26,.96);width:170px;min-width:150px;padding:8px 10px;border-right:1px solid var(--bd)}
 .q .who div{display:flex;align-items:center;gap:9px}
 .q .who b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
 .q .who small{color:var(--mut);font-size:11px}
@@ -309,7 +309,8 @@ const suma = (s, n) => { const d = dt(s); d.setUTCDate(d.getUTCDate() + n); retu
 const dsem = s => (dt(s).getUTCDay() + 6) % 7;
 const lunesDe = s => suma(s, -dsem(s));
 const fcorta = s => dt(s).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const flarga = s => dt(s).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+const flarga = s => cap(dt(s).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }));
 const rango = (a, b) => a === b ? fcorta(a) : fcorta(a) + ' → ' + fcorta(b) + (a.slice(0, 4) !== String(new Date().getFullYear()) || b.slice(0, 4) !== a.slice(0, 4) ? ' ' + b.slice(0, 4) : '');
 const ini = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
 const av = (u, cls = '') => `<span class="av ${cls}" style="--col:${esc(u.color || '#22d3ee')}">${esc(ini(u.nombre))}</span>`;
@@ -656,7 +657,7 @@ function render(keep) {
   const y = scrollY;
   $('#app').innerHTML = `<div class="app">
     <header class="top"><div class="brand"><img src="icon-192.png" alt=""><span>${esc(S.d.config.empresa)}<small>${APP}</small></span></div>
-      <span class="mut" style="font-size:13px;text-align:right">${esc(u.nombre.split(' ')[0])}<br><small>${a ? 'Administrador' : 'Empleado'}</small></span>${av(u)}</header>
+      <span class="mut" style="font-size:13px;text-align:right">${esc(u.nombre.split(' ')[0])}${a && u.nombre === 'Administrador' ? '' : `<br><small>${a ? 'Administrador' : 'Empleado'}</small>`}</span>${av(u)}</header>
     <nav class="nav">${tabs.map(t => `<button class="${S.tab === t[0] ? 'on' : ''}" onclick="go('${t[0]}')">${t[2]}<span>${t[1]}</span>${t[3] ? `<i class="bdg">${t[3]}</i>` : ''}</button>`).join('')}</nav>
     <main class="wrap">${VISTAS[S.tab]()}</main></div>`;
   if (keep) { scrollTo(0, y); $$('.rise,.day,.cell.on').forEach(e => e.style.animation = 'none'); }
@@ -685,7 +686,7 @@ function turnoTxt(uid, f) {
 function vInicio() {
   const hoy = HOY(), a = adm(), u = S.d.user, anio = hoy.slice(0, 4);
   const saludo = (h => h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches')(new Date().getHours());
-  const cab = `<div class="rise"><h2 style="font-size:28px">${saludo}, <span class="gt">${esc(u.nombre.split(' ')[0])}</span></h2><p class="mut" style="text-transform:capitalize;margin:4px 0 0">${flarga(hoy)}${fest(hoy) ? ' · 🎉 ' + esc(fest(hoy).nombre) : ''}</p></div>`;
+  const cab = `<div class="rise"><h2 style="font-size:28px">${saludo}, <span class="gt">${esc(u.nombre.split(' ')[0])}</span></h2><p class="mut" style="margin:4px 0 0">${flarga(hoy)}${fest(hoy) ? ' · 🎉 ' + esc(fest(hoy).nombre) : ''}</p></div>`;
   if (a) {
     const eq = activos(), pend = S.d.vacaciones.filter(v => v.estado === 'pendiente').sort((x, y) => x.desde < y.desde ? -1 : 1);
     const fuera = eq.filter(e => enVac(e.id, hoy)), curran = eq.filter(e => { const t = S.turnos[tk(hoy, e.id)], tp = t && tipo(t.tipo); return !enVac(e.id, hoy) && tp && tp.inicio; });
@@ -734,7 +735,7 @@ function calMes() {
     const fe = fest(f), bars = vs.filter(v => v.desde <= f && v.hasta >= f);
     h += `<div class="day ${f.slice(0, 7) !== S.mes ? 'o' : ''} ${dsem(f) > 4 ? 'we' : ''} ${fe ? 'fe' : ''} ${f === hoy ? 'hoy' : ''} ${a ? 'clk' : f >= hoy ? 'clk' : ''}" style="--i:${i}" title="${fe ? esc(fe.nombre) : ''}" onclick="${a ? `apuntarVac('','${f}')` : f >= hoy ? `pedirVac('${f}')` : ''}"><span class="n">${Number(f.slice(8))}</span>${bars.slice(0, 4).map(v => `<span class="vb ${v.estado === 'pendiente' ? 'pe' : ''}" style="--col:${esc(emp(v.uid).color)}" title="${esc(emp(v.uid).nombre)}"></span>`).join('')}</div>`;
   }
-  const nom = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const nom = cap(new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' }));
   const gente = (a ? activos() : S.d.equipo);
   return `<div class="cal-h"><button class="ib" onclick="mes(-1)">‹</button><b>${nom}</b><button class="btn sm ghost" onclick="S.mes=HOY().slice(0,7);render(true)">Hoy</button><button class="ib" onclick="mes(1)">›</button></div>
     <div class="cal">${DS.map(d => `<div class="dw">${d}</div>`).join('')}${h}</div>
@@ -835,7 +836,7 @@ function vTurnos() {
 }
 function celda(uid, f) {
   const e = emp(uid), t = S.turnos[tk(f, uid)] || {};
-  modal(`<div class="mh">${av(e, 'lg')}<div style="flex:1"><h3>${esc(e.nombre)}</h3><small class="mut" style="text-transform:capitalize">${flarga(f)}</small></div></div>
+  modal(`<div class="mh">${av(e, 'lg')}<div style="flex:1"><h3>${esc(e.nombre)}</h3><small class="mut">${flarga(f)}</small></div></div>
     <div class="tipos">${S.d.tipos.map(tp => `<button class="tipo ${t.tipo === tp.id ? 'on' : ''}" style="--k:${esc(tp.color)}" onclick="ponTurno('${uid}','${f}','${tp.id}')"><b>${esc(tp.nombre)}</b><small>${esc(horario(tp)) || 'Sin horario'}</small></button>`).join('')}</div>
     <label>Nota (opcional)</label><input id="cn" maxlength="120" value="${esc(t.nota || '')}" placeholder="Ej.: entra a las 11">
     <div class="row" style="margin-top:16px"><button class="btn ghost" onclick="ponTurno('${uid}','${f}','')">Quitar turno</button><button class="btn ghost" onclick="ponTurno('${uid}','${f}','${t.tipo || ''}',1)">Guardar nota</button></div>`);
@@ -907,7 +908,7 @@ function empDelAsk(id) {
 function vAjustes() {
   const a = adm(), u = S.d.user, c = S.d.config;
   const comun = `<div class="glass glow rise" style="--i:1"><h3 class="h3">👤 Mi cuenta</h3><div style="display:flex;gap:12px;align-items:center;margin-bottom:6px">${av(u, 'lg')}<div><b>${esc(u.nombre)}</b><small class="mut" style="display:block">${esc(u.email)}</small></div></div>
-      ${a ? '' : `<label>Nombre</label><input id="pn" value="${esc(u.nombre)}" maxlength="80"><label>Teléfono</label><input id="pt" type="tel" value="${esc(u.telefono)}"><button class="btn ghost" style="margin-top:12px" onclick="act(this,async()=>{S.d.user=await call('perfil',{nombre:$('#pn').value,telefono:$('#pt').value});toast('Guardado','ok');render(true)})">Guardar datos</button>`}</div>
+      <label>Nombre</label><input id="pn" value="${esc(u.nombre)}" maxlength="80"><label>Teléfono</label><input id="pt" type="tel" value="${esc(u.telefono)}"><button class="btn ghost" style="margin-top:12px" onclick="act(this,async()=>{S.d.user=await call('perfil',{nombre:$('#pn').value,telefono:$('#pt').value});toast('Guardado','ok');render(true)})">Guardar datos</button></div>
     <form class="glass glow rise" style="--i:2" onsubmit="return false"><h3 class="h3">🔒 Contraseña</h3><p class="mut" style="font-size:13px;margin-top:0">${u.sinClave ? 'Aún no tienes contraseña. Crea una y tu navegador te ofrecerá guardarla.' : 'Cámbiala cuando quieras; tu navegador te ofrecerá guardarla.'}</p>
       <input type="email" autocomplete="username" value="${esc(u.email)}" hidden>
       ${u.sinClave ? '' : '<label>Contraseña actual</label><input id="ca" type="password" autocomplete="current-password">'}
@@ -923,7 +924,7 @@ function vAjustes() {
         <label class="chk" style="margin-top:14px"><input type="checkbox" id="ca2"> Poner esos días a todos los empleados</label>
         <button class="btn" style="margin-top:14px" onclick="act(this,async()=>{await call('configGuardar',{empresa:$('#ce').value,diasAnio:$('#cd').value,computo:$('#cc').value,aplicarDias:$('#ca2').checked});toast('Guardado','ok');await recarga()})">Guardar</button></div>
       <div class="glass glow rise" style="--i:3"><div class="sec"><h3 class="h3" style="margin:0">🕘 Tipos de turno</h3><button class="btn sm" onclick="tipoForm()">＋ Añadir</button></div><div class="list" style="margin-top:12px">${S.d.tipos.map(t => `<div class="it" style="cursor:pointer" onclick="tipoForm('${t.id}')"><span class="av" style="--col:${esc(t.color)}">${esc(t.abrev)}</span><div class="t"><b>${esc(t.nombre)}</b><small>${esc(horario(t)) || 'Sin horario (día libre)'}</small></div><span class="mut">›</span></div>`).join('')}</div></div>
-      <div class="glass glow rise" style="--i:4"><div class="sec"><h3 class="h3" style="margin:0">🎉 Festivos</h3><button class="btn sm" onclick="festForm()">＋ Añadir</button></div><div class="list" style="margin-top:12px">${S.d.festivos.filter(f => f.fecha >= HOY().slice(0, 4)).length ? S.d.festivos.filter(f => f.fecha >= HOY().slice(0, 4)).map(f => `<div class="it"><div class="t"><b>${esc(f.nombre)}</b><small style="text-transform:capitalize">${flarga(f.fecha)} ${f.fecha.slice(0, 4)}</small></div><button class="ib" onclick="act(this,async()=>{await call('festivoBorrar',{fecha:'${f.fecha}'});await recarga()})">🗑</button></div>`).join('') : vacio('🎉', 'Añade los festivos para verlos en el calendario')}</div></div>
+      <div class="glass glow rise" style="--i:4"><div class="sec"><h3 class="h3" style="margin:0">🎉 Festivos</h3><button class="btn sm" onclick="festForm()">＋ Añadir</button></div><div class="list" style="margin-top:12px">${S.d.festivos.filter(f => f.fecha >= HOY().slice(0, 4)).length ? S.d.festivos.filter(f => f.fecha >= HOY().slice(0, 4)).map(f => `<div class="it"><div class="t"><b>${esc(f.nombre)}</b><small>${flarga(f.fecha)} ${f.fecha.slice(0, 4)}</small></div><button class="ib" onclick="act(this,async()=>{await call('festivoBorrar',{fecha:'${f.fecha}'});await recarga()})">🗑</button></div>`).join('') : vacio('🎉', 'Añade los festivos para verlos en el calendario')}</div></div>
     </div>
     <div class="grid">${comun.replace('--i:1', '--i:5').replace('--i:2', '--i:6')}
       <div class="glass glow rise" style="--i:7" id="totpbox"><h3 class="h3">🔐 Google Authenticator</h3><div class="sk" style="height:44px"></div></div>
