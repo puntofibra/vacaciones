@@ -129,6 +129,21 @@ label.chk{display:flex;gap:10px;align-items:center;text-transform:none;letter-sp
 .ic{width:1.3em;height:1.3em;vertical-align:-.3em;object-fit:contain;display:inline-block;flex:none}
 .nav button .ic{width:24px;height:24px;vertical-align:0}
 .nav button.on{color:#fff;background:linear-gradient(135deg,rgba(34,211,238,.2),rgba(167,139,250,.2))}
+#licov{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;padding:18px;background:rgba(4,7,16,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);overflow:auto}
+.licbox{position:relative;width:min(470px,100%);padding:28px 24px 22px}
+.licbox .lx{position:absolute;top:12px;right:14px;border:0;background:none;color:var(--mut);font-size:18px;cursor:pointer}
+.licpl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 14px}
+.licpl a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 4px;border-radius:14px;border:1px solid var(--bd);background:rgba(255,255,255,.04);color:inherit;text-decoration:none;transition:transform .15s,border-color .2s}
+.licpl a:hover{transform:translateY(-2px);border-color:var(--a)}.licpl a.top{border-color:var(--a);background:rgba(34,211,238,.08)}
+.licpl span{font-size:12px;color:var(--mut)}.licpl s{font-size:11px;color:var(--mut)}.licpl b{font-size:19px}.licpl small{font-size:11px;font-weight:700;color:var(--a)}
+.liccod{margin-top:8px;border:1px solid var(--bd);border-radius:10px;padding:7px 12px;background:rgba(0,0,0,.35);color:var(--a);font-family:ui-monospace,monospace;font-size:14px;letter-spacing:1px;cursor:pointer}
+#con{position:fixed;inset:0;z-index:9500;background:#020403;color:#35ff7a;font:15px/1.5 ui-monospace,Consolas,"Courier New",monospace;padding:18px;display:flex;flex-direction:column;text-shadow:0 0 6px rgba(53,255,122,.45)}
+#con::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+#conlog{flex:1;overflow:auto;white-space:pre-wrap;word-break:break-word}
+#con .cl{min-height:1.5em}#con .g{color:#7dffb0;font-weight:700}#con .d{color:#1fa34f}#con .y{color:#e9ff8a}#con .r{color:#ff6b6b;text-shadow:0 0 6px rgba(255,107,107,.45)}#con .w{color:#d6ffe4}
+#con .cr{display:flex;gap:8px;align-items:center;padding-top:6px}
+#conin{flex:1;min-width:0;background:none;border:0;outline:0;color:inherit;font:inherit;text-shadow:inherit;text-transform:uppercase;caret-color:#35ff7a;padding:0;width:auto;border-radius:0;box-shadow:none!important}
+#volver{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:800;border:1px solid var(--a);border-radius:999px;padding:10px 18px;background:rgba(6,9,18,.92);color:#fff;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 8px 30px rgba(34,211,238,.35);max-width:calc(100% - 24px)}
 .nav button.on svg,.nav button.on img{transform:translateY(-1px) scale(1.1);filter:drop-shadow(0 0 8px var(--a))}
 .bdg{position:absolute;top:2px;left:calc(50% + 6px);font-style:normal;background:var(--c);color:#fff;border-radius:999px;font-size:10px;padding:1px 6px;font-weight:800;animation:pop .4s;box-shadow:0 0 12px var(--c)}
 @keyframes pop{from{transform:scale(0)}}
@@ -334,7 +349,7 @@ const IC = {
 
 // El servidor a veces contesta con una página de error en vez de la respuesta: se reintenta solo.
 // Las acciones que escriben llevan un id (rid) para que el servidor no las repita.
-async function call(action, data = {}) {
+async function call0(action, data = {}) {
   const rid = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   const body = JSON.stringify({ action, token: S.token, rid, ...data });
   let j = null, red = false;
@@ -654,7 +669,7 @@ function render(keep) {
   if (!S.d) return;
   const a = adm(), u = S.d.user;
   const pend = a ? S.d.vacaciones.filter(v => v.estado === 'pendiente').length : 0, altas = a ? S.d.equipo.filter(e => e.estado === 'pendiente').length : 0;
-  const tabs = [['inicio', 'Inicio', IC.inicio, 0], ['vacaciones', 'Vacaciones', IC.vac, pend], ['turnos', 'Turnos', IC.turnos, 0]].concat(a ? [['equipo', 'Equipo', IC.equipo, altas]] : []).concat([['ajustes', 'Ajustes', IC.ajustes, 0]]);
+  const tabs = [['inicio', 'Inicio', IC.inicio, 0], ['vacaciones', 'Vacaciones', IC.vac, pend], ['turnos', 'Turnos', IC.turnos, (S.d.cambios || []).filter(x => a ? x.estado === 'aceptado' : x.estado === 'pendiente' && x.a === u.id).length]].concat(a ? [['equipo', 'Equipo', IC.equipo, altas]] : []).concat([['ajustes', 'Ajustes', IC.ajustes, 0]]);
   if (!tabs.some(t => t[0] === S.tab)) S.tab = 'inicio';
   const y = scrollY;
   $('#app').innerHTML = `<div class="app">
@@ -666,7 +681,8 @@ function render(keep) {
   $$('[data-count]').forEach(e => keep ? e.textContent = e.dataset.count : countUp(e, Number(e.dataset.count)));
   requestAnimationFrame(() => $$('.ring [data-off]').forEach(c => c.style.strokeDashoffset = c.dataset.off));
   requestAnimationFrame(() => $$('.bar i[data-w]').forEach(c => c.style.width = c.dataset.w));
-  if (S.tab === 'ajustes') { showInst(); if (a) { totpBox(); llavesBox(); } }
+  if (S.tab === 'ajustes') { showInst(); if (a && !S.d.sub) { totpBox(); llavesBox(); } }
+  volverPill();
 }
 function ring(s, size = 170) {
   const C = 2 * Math.PI * 42, tot = s.tot || 1, us = Math.min(1, s.ap / tot), pe = Math.min(1, (s.ap + s.pe) / tot);
@@ -815,7 +831,7 @@ function borrarVac(id) {
 /* ---- turnos ---- */
 function semana(n) { S.lunes = n === 0 ? lunesDe(HOY()) : suma(S.lunes, 7 * n); render(true); cargaTurnos(); }
 function vTurnos() {
-  const a = adm(), hoy = HOY(), dias = Array.from({ length: 7 }, (_, i) => suma(S.lunes, i)), eq = activos(), u = S.d.user;
+  const a = adm(), hoy = HOY(), dias = Array.from({ length: 7 }, (_, i) => suma(S.lunes, i)), u = S.d.user, priv = !a && S.d.config.turnosVis === 'propios', eq = priv ? activos().filter(e => e.id === u.id) : activos();
   const cargado = S.tr && S.tr[0] <= dias[0] && S.tr[1] >= dias[6];
   const fila = e => {
     let hrs = 0;
@@ -830,11 +846,41 @@ function vTurnos() {
   const tabla = !cargado ? '<div class="list"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>' : !eq.length ? vacio('<img class="ic" src="icons/equipo.png" alt="">', a ? 'Añade empleados en la sección Equipo para montar el cuadrante' : 'Todavía no hay cuadrante') :
     `<div class="qwrap"><table class="q"><tr><th class="who"></th>${dias.map((f, i) => `<th class="${f === hoy ? 'hoy' : ''} ${fest(f) ? 'fe' : ''}" title="${fest(f) ? esc(fest(f).nombre) : ''}">${DS[i]}<b>${Number(f.slice(8))}</b></th>`).join('')}</tr>${eq.map(fila).join('')}</table></div>`;
   const mia = !a && cargado ? `<div class="glass glow rise" style="--i:1"><h3 class="h3"><img class="ic" src="icons/persona.png" alt=""> Mi semana</h3><div class="mine">${dias.map((f, i) => { const t = turnoTxt(u.id, f); return `<div class="md ${f === hoy ? 'hoy' : ''}" style="--k:${t.k}"><small>${DL[i]} ${Number(f.slice(8))}</small><b>${esc(t.b)}</b><span>${esc(t.s)}</span></div>`; }).join('')}</div></div>` : '';
-  return `<div class="grid"><div class="sec rise"><h2>Turnos</h2></div>${mia}
+  return `<div class="grid"><div class="sec rise"><h2>Turnos</h2>${!a && S.d.config.cambios !== 'no' ? '<button class="btn" onclick="cambioForm()"><img class="ic" src="icons/equipo.png" alt=""> Proponer cambio de turno</button>' : ''}</div>${mia}${cambiosCard()}
     <div class="glass glow rise" style="--i:2"><div class="wk-h"><button class="ib" onclick="semana(-1)">‹</button><b>${fcorta(dias[0])} – ${fcorta(dias[6])} ${dias[6].slice(0, 4)}</b><button class="btn sm ghost" onclick="semana(0)">Esta semana</button><button class="ib" onclick="semana(1)">›</button></div>
       ${a && eq.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"><button class="btn sm ghost" onclick="lote('copia',this)"><img class="ic" src="icons/portapapeles.png" alt=""> Copiar semana anterior</button><button class="btn sm ghost" onclick="lote('patron',this)"><img class="ic" src="icons/destellos.png" alt=""> Rellenar con horario habitual</button><button class="btn sm ghost" onclick="lote('vacia',this)"><img class="ic" src="icons/escoba.png" alt=""> Vaciar</button><button class="btn sm" onclick="avisar(this)"><img class="ic" src="icons/megafono.png" alt=""> Avisar al equipo</button></div>` : ''}
       ${tabla}
       <div class="leg">${S.d.tipos.map(t => `<span><i style="--col:${esc(t.color)}"></i>${esc(t.nombre)}${t.inicio ? ' ' + esc(horario(t)) : ''}</span>`).join('')}<span><img class="ic" src="icons/palmera.png" alt=""> vacaciones</span></div></div></div>`;
+}
+/* ---- cambios de turno entre compañeros ---- */
+function cambiosCard() {
+  const cs = (S.d.cambios || []).slice().sort((x, y) => x.creado < y.creado ? 1 : -1), a = adm(), yo = S.d.user.id;
+  if (!cs.length) return '';
+  const est = { pendiente: ['pendiente', 'Pendiente del compañero'], aceptado: ['pendiente', 'Pendiente de autorización'], hecho: ['aprobada', 'Realizado'], rechazado: ['rechazada', 'Rechazado'], cancelado: ['cancelada', 'Cancelado'] };
+  return `<div class="glass glow rise" style="--i:1"><h3 class="h3"><img class="ic" src="icons/equipo.png" alt=""> Cambios de turno</h3><div class="list">${cs.map(x => {
+    const e = est[x.estado] || ['cancelada', x.estado], bts = [];
+    if (!a && x.a === yo && x.estado === 'pendiente') bts.push(`<button class="btn sm" onclick="cambioAcc(this,'cambioResponder','${x.id}',true)">Aceptar</button><button class="btn sm ghost" onclick="cambioAcc(this,'cambioResponder','${x.id}',false)">Rechazar</button>`);
+    if (a && x.estado === 'aceptado') bts.push(`<button class="btn sm" onclick="cambioAcc(this,'cambioResolver','${x.id}',true)">Autorizar</button><button class="btn sm ghost" onclick="cambioAcc(this,'cambioResolver','${x.id}',false)">Denegar</button>`);
+    if (!a && x.de === yo && (x.estado === 'pendiente' || x.estado === 'aceptado')) bts.push(`<button class="btn sm ghost" onclick="cambioAcc(this,'cambioCancelar','${x.id}')">Cancelar</button>`);
+    return `<div class="it" style="flex-wrap:wrap"><div class="t"><b>${esc(emp(x.de).nombre)} ⇄ ${esc(emp(x.a).nombre)}</b><small>${x.fecha1 === x.fecha2 ? 'Intercambian sus turnos del ' + flarga(x.fecha1).toLowerCase() : 'Intercambian sus turnos del ' + flarga(x.fecha1).toLowerCase() + ' y del ' + flarga(x.fecha2).toLowerCase()}</small>${x.nota ? `<small><img class="ic" src="icons/nota.png" alt=""> ${esc(x.nota)}</small>` : ''}</div><span class="chip e-${e[0]}">${e[1]}</span>${bts.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;margin-top:8px">${bts.join('')}</div>` : ''}</div>`;
+  }).join('')}</div></div>`;
+}
+function cambioAcc(b, accion, id, ok) {
+  act(b, async () => { await call(accion, { id, ok }); toast(accion === 'cambioCancelar' ? 'Propuesta cancelada' : accion === 'cambioResolver' ? (ok ? 'Cambio autorizado: cuadrante actualizado' : 'Cambio denegado') : ok ? (S.d.config.cambios === 'admin' ? 'Aceptado. Queda pendiente de la autorización del administrador' : 'Cambio realizado: cuadrante actualizado') : 'Propuesta rechazada', ok === false ? '' : 'ok'); await recarga(); });
+}
+function cambioForm() {
+  const yo = S.d.user.id, comp = activos().filter(e => e.id !== yo), man = suma(HOY(), 1);
+  if (!comp.length) return toast('Todavía no tienes compañeros con los que cambiar', 'bad');
+  modal(`<div class="mh"><div style="font-size:30px"><img class="ic" src="icons/equipo.png" alt=""></div><h3>Proponer cambio de turno</h3></div>
+    <p class="mut" style="font-size:13.5px">Intercambiarás tu turno con el de un compañero en los días que elijas. ${S.d.config.cambios === 'admin' ? 'El cambio se aplicará cuando tu compañero lo acepte y el administrador lo autorice.' : 'El cambio se aplicará en cuanto tu compañero lo acepte.'}</p>
+    <label>Compañero</label><select id="xc">${comp.map(e => `<option value="${e.id}">${esc(e.nombre)}</option>`).join('')}</select>
+    <div class="row"><div><label>Día de tu turno</label><input id="x1" type="date" min="${HOY()}" value="${man}"></div><div><label>Día del suyo</label><input id="x2" type="date" min="${HOY()}" value="${man}"></div></div>
+    <p class="mut" style="font-size:12.5px">Si es el mismo día, os cambiáis el turno de esa jornada. Si son días distintos, cada uno hará el turno del otro en ambos días.</p>
+    <label>Nota (opcional)</label><input id="xn" maxlength="120" placeholder="Ej.: tengo médico por la mañana">
+    <div class="row" style="margin-top:16px"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn" id="xok">Enviar propuesta</button></div>`);
+  $('#x1').onchange = () => { if (!$('#x2').dataset.t) $('#x2').value = $('#x1').value; };
+  $('#x2').onchange = () => { $('#x2').dataset.t = 1; };
+  $('#xok').onclick = e => act(e.currentTarget, async () => { await call('cambioPedir', { con: $('#xc').value, fecha1: $('#x1').value, fecha2: $('#x2').value || $('#x1').value, nota: $('#xn').value }); closeModal(); toast('Propuesta enviada a tu compañero', 'ok'); await recarga(); });
 }
 function celda(uid, f) {
   const e = emp(uid), t = S.turnos[tk(f, uid)] || {};
@@ -924,15 +970,18 @@ function vAjustes() {
         <label>Nombre de la empresa</label><input id="ce" maxlength="40" value="${esc(c.empresa)}">
         <div class="row"><div><label>Días de vacaciones / año</label><input id="cd" type="number" min="0" max="366" value="${c.diasAnio}"></div><div><label>Se cuentan días</label><select id="cc"><option value="naturales" ${c.computo !== 'laborables' ? 'selected' : ''}>Naturales</option><option value="laborables" ${c.computo === 'laborables' ? 'selected' : ''}>Laborables (L–V)</option></select></div></div>
         <label class="chk" style="margin-top:14px"><input type="checkbox" id="ca2"> Poner esos días a todos los empleados</label>
-        <button class="btn" style="margin-top:14px" onclick="act(this,async()=>{await call('configGuardar',{empresa:$('#ce').value,diasAnio:$('#cd').value,computo:$('#cc').value,aplicarDias:$('#ca2').checked});toast('Guardado','ok');await recarga()})">Guardar</button></div>
+        <label>Cuadrante para los empleados</label><select id="cv"><option value="todos" ${c.turnosVis !== 'propios' ? 'selected' : ''}>Público: cada empleado ve los turnos de todo el equipo</option><option value="propios" ${c.turnosVis === 'propios' ? 'selected' : ''}>Privado: cada empleado ve solo sus turnos</option></select>
+        <label>Cambios de turno entre compañeros</label><select id="cx"><option value="no" ${c.cambios === 'no' ? 'selected' : ''}>Desactivados</option><option value="libre" ${c.cambios === 'libre' ? 'selected' : ''}>Libres: basta con que el compañero acepte</option><option value="admin" ${c.cambios === 'admin' ? 'selected' : ''}>Con tu autorización: el compañero acepta y tú decides</option></select>
+        <p class="mut" style="font-size:12.5px;margin:8px 0 0">Los turnos de los compañeros se muestran siempre en modo lectura. Los cambios de turno requieren el cuadrante público.</p>
+        <button class="btn" style="margin-top:14px" onclick="act(this,async()=>{await call('configGuardar',{empresa:$('#ce').value,diasAnio:$('#cd').value,computo:$('#cc').value,aplicarDias:$('#ca2').checked,turnosVis:$('#cv').value,cambios:$('#cv').value==='propios'?'no':$('#cx').value});toast('Guardado','ok');await recarga()})">Guardar</button></div>
       <div class="glass glow rise" style="--i:3"><div class="sec"><h3 class="h3" style="margin:0"><img class="ic" src="icons/reloj.png" alt=""> Tipos de turno</h3><button class="btn sm" onclick="tipoForm()">＋ Añadir</button></div><div class="list" style="margin-top:12px">${S.d.tipos.map(t => `<div class="it" style="cursor:pointer" onclick="tipoForm('${t.id}')"><span class="av" style="--col:${esc(t.color)}">${esc(t.abrev)}</span><div class="t"><b>${esc(t.nombre)}</b><small>${esc(horario(t)) || 'Sin horario (día libre)'}</small></div><span class="mut">›</span></div>`).join('')}</div></div>
       <div class="glass glow rise" style="--i:4"><div class="sec"><h3 class="h3" style="margin:0"><img class="ic" src="icons/fiesta.png" alt=""> Festivos</h3><button class="btn sm" onclick="festForm()">＋ Añadir</button></div><div class="list" style="margin-top:12px">${S.d.festivos.filter(f => f.fecha >= HOY().slice(0, 4)).length ? S.d.festivos.filter(f => f.fecha >= HOY().slice(0, 4)).map(f => `<div class="it"><div class="t"><b>${esc(f.nombre)}</b><small>${flarga(f.fecha)} ${f.fecha.slice(0, 4)}</small></div><button class="ib" onclick="act(this,async()=>{await call('festivoBorrar',{fecha:'${f.fecha}'});await recarga()})"><img class="ic" src="icons/papelera.png" alt=""></button></div>`).join('') : vacio('<img class="ic" src="icons/fiesta.png" alt="">', 'Añade los festivos para verlos en el calendario')}</div></div>
       <div class="glass glow rise" style="--i:4"><h3 class="h3"><img class="ic" src="icons/plan.png" alt=""> Planificación anual</h3><p class="mut" style="font-size:13px;margin-top:0">Genera el cuadrante de un año completo a partir del horario habitual de cada empleado. Las vacaciones aprobadas y los turnos que ya estén asignados se respetan.</p>
         <div class="row" style="align-items:flex-end"><div><label>Año</label><select id="pay">${[0, 1, 2].map(n => { const y = +HOY().slice(0, 4) + n, sel = n === (+HOY().slice(5, 7) >= 10 ? 1 : 0); return `<option value="${y}" ${sel ? 'selected' : ''}>${y}</option>`; }).join('')}</select></div><div><button class="btn" style="width:100%" onclick="planAnual(+$('#pay').value)"><img class="ic" src="icons/destellos.png" alt=""> Planificar año</button></div></div></div>
     </div>
     <div class="grid">${comun.replace('--i:1', '--i:5').replace('--i:2', '--i:6')}
-      <div class="glass glow rise" style="--i:7" id="totpbox"><h3 class="h3"><img class="ic" src="icons/auth.png" alt=""> Google Authenticator</h3><div class="sk" style="height:44px"></div></div>
-      <div class="glass glow rise" style="--i:7" id="llavesbox"><h3 class="h3"><img class="ic" src="icons/llave.png" alt=""> Llaves NFC</h3><div class="sk" style="height:44px"></div></div>
+      ${S.d.sub ? licCard() : `      <div class="glass glow rise" style="--i:7" id="totpbox"><h3 class="h3"><img class="ic" src="icons/auth.png" alt=""> Google Authenticator</h3><div class="sk" style="height:44px"></div></div>
+      <div class="glass glow rise" style="--i:7" id="llavesbox"><h3 class="h3"><img class="ic" src="icons/llave.png" alt=""> Llaves NFC</h3><div class="sk" style="height:44px"></div></div>`}
       ${app}</div></div></div>`;
 }
 function tipoForm(id) {
@@ -1038,6 +1087,225 @@ async function llavesBox() {
 function llaveDel(i) {
   modal(`<h3>¿Borrar esta llave?</h3><p class="mut">Dejará de servir para entrar en esta app.</p><div class="row" style="margin-top:14px"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn red" id="kok">Borrar</button></div>`);
   $('#kok').onclick = e => act(e.currentTarget, async () => { await call('llaveBorrar', { i }); closeModal(); toast('Llave borrada'); llavesBox(); });
+}
+
+/* ═════════ LICENCIA DEL PANEL (clientes) ═════════ */
+// El estado lo da el programa de Licencias, firmado; el servidor de la app lo verifica.
+let LICD = null, licT = null;
+async function call(action, data = {}) {
+  try { return await call0(action, data); }
+  catch (e) {
+    const m = String(e.message || '');
+    if (m.indexOf('SUSP|') === 0) { licPantalla({ estado: 'suspendido' }); throw new Error('Panel suspendido'); }
+    if (m.indexOf('LIC|') !== 0) throw e;
+    const r = await licTrae(m.split('|')[1]);
+    if (r.mal) throw new Error('La licencia de este panel no está activa');
+    return await call0(action, data);
+  }
+}
+async function licApi(o) {
+  const r = await fetch(CFG.LIC_API, { method: 'POST', credentials: 'omit', cache: 'no-store', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ a: 'sub', app: CFG.APP_ID || 'vacaciones' }, o)) });
+  return r.json();
+}
+async function licTrae(cod) {
+  let e;
+  try { e = await licApi({ op: 'estado', codigo: cod }); } catch (x) { throw new Error('No se ha podido comprobar la licencia. Revisa tu conexión'); }
+  if (!e || !e.ok) throw new Error('No se ha podido comprobar la licencia');
+  const r = await call0('licEstado', { est: { codigo: e.codigo, estado: e.estado, vence: e.vence, tipo: e.tipo, exp: e.exp, firma: e.firma } });
+  LICD = e;
+  if (r.mal) licPantalla(e); else if ($('#licov') && !$('#licov .lx')) { $('#licov').remove(); location.reload(); }
+  return r;
+}
+const eur = n => { n = Math.round(Number(n || 0) * 100) / 100; return (n % 1 ? n.toFixed(2).replace('.', ',') : String(n)) + ' €'; };
+const fEs = f => String(f || '').split('-').reverse().join('/');
+function licPantalla(L, cerrable) {
+  const v = $('#licov'); if (v) v.remove(); clearTimeout(licT);
+  const est = L.estado, mal = est === 'vencida' || est === 'bloqueada' || est === 'inexistente' || est === 'suspendido';
+  const tit = est === 'vencida' ? 'Licencia pendiente de pago' : est === 'bloqueada' || est === 'suspendido' ? 'Panel suspendido' : est === 'inexistente' ? 'Licencia no válida' : 'Licencia del panel';
+  const d = L.dias;
+  const txt = est === 'vencida' ? `La suscripción de este panel venció el ${fEs(L.vence)}. Renuévala para seguir usándolo: en cuanto llegue el pago se reactiva automáticamente.`
+    : est === 'bloqueada' || est === 'suspendido' ? 'Este panel está suspendido temporalmente. Ponte en contacto con soporte para reactivarlo.'
+    : est === 'inexistente' ? 'La licencia de este panel ya no está registrada. Ponte en contacto con soporte.'
+    : L.tipo === 'vitalicia' ? 'Tu licencia es vitalicia: no tienes ningún pago pendiente.'
+    : L.enGracia ? `Tu suscripción venció el ${fEs(L.vence)}. Renuévala cuanto antes para evitar la suspensión del panel.`
+    : `Suscripción activa hasta el ${fEs(L.vence)}${d != null ? ' · ' + (d === 0 ? 'vence hoy' : d === 1 ? 'queda 1 día' : 'quedan ' + d + ' días') : ''}. Puedes adelantar pagos: se suman a tu fecha de vencimiento.`;
+  const sop = String(L.soporte || '').replace(/\D/g, ''), wa = sop ? 'https://wa.me/' + (sop.length === 9 ? '34' + sop : sop) + '?text=' + encodeURIComponent('Hola, te escribo por la licencia de mi panel de Vacaciones y turnos' + (L.codigo ? ' (' + L.codigo + ')' : '') + '.') : '';
+  const pagos = est !== 'bloqueada' && est !== 'suspendido' && est !== 'inexistente' && L.pagos && L.pagos.length;
+  const o = document.createElement('div'); o.id = 'licov';
+  o.innerHTML = `<div class="glass licbox">${cerrable ? '<button class="lx" title="Cerrar">✕</button>' : ''}
+    <img src="icons/${mal ? 'candado' : 'auth'}.png" alt="" style="width:72px;height:72px;display:block;margin:0 auto 10px">
+    <h3 style="text-align:center;font-size:21px">${tit}</h3><p class="mut" style="text-align:center;font-size:14px">${txt}</p>
+    ${pagos ? `${L.descuento > 0 ? `<p style="text-align:center;margin:0 0 10px"><span class="chip e-aprobada">Descuento aplicado: ${eur(L.descuento)} menos cada mes</span></p>` : ''}
+      <div class="licpl">${L.pagos.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="${p.meses === 3 ? 'top' : ''}"><span>${p.meses === 12 ? '1 año' : p.meses === 1 ? '1 mes' : p.meses + ' meses'}</span>${L.descuento > 0 ? `<s>${eur((L.precio + L.descuento) * p.meses)}</s>` : ''}<b>${eur(p.importe)}</b><small>Pagar</small></a>`).join('')}</div>
+      <p class="mut" style="text-align:center;font-size:13px">Al pagar, escribe en el <b>motivo del pago</b> este código y la licencia se renovará sola en unos minutos:<br><button class="liccod" id="liccp">${esc(L.codigo)} · Copiar</button></p>` : ''}
+    <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px">${wa ? `<a class="btn ghost" href="${wa}" target="_blank" rel="noopener">WhatsApp de soporte</a>` : ''}${mal && L.codigo ? '<button class="btn" id="licok">Ya he pagado · comprobar</button>' : ''}${mal ? '<button class="btn ghost" id="licout">Cerrar sesión</button>' : ''}</div></div>`;
+  document.body.appendChild(o);
+  const x = o.querySelector('.lx'); if (x) x.onclick = () => o.remove();
+  const cp = $('#liccp'); if (cp) cp.onclick = () => { try { navigator.clipboard.writeText(L.codigo); cp.textContent = L.codigo + ' · ¡Copiado!'; } catch (e) {} };
+  const ok = $('#licok'); if (ok) ok.onclick = () => act(ok, async () => { const r = await licTrae(L.codigo); if (r.mal) toast('El pago todavía no ha llegado. Vuelve a probar en un minuto', 'bad'); });
+  const out = $('#licout'); if (out) out.onclick = () => { o.remove(); logout(); };
+  if (mal && L.codigo) licT = setTimeout(() => { if ($('#licov')) licTrae(L.codigo).catch(() => {}); }, 60000);
+}
+function licCard() {
+  const l = S.d.lic;
+  if (!l) return '';
+  return `<div class="glass glow rise" style="--i:7"><h3 class="h3"><img class="ic" src="icons/auth.png" alt=""> Licencia del panel</h3><p class="mut" style="font-size:13px;margin-top:0">${l.tipo === 'vitalicia' ? 'Licencia vitalicia.' : l.vence ? 'Suscripción activa hasta el ' + fEs(l.vence) + '.' : 'Suscripción mensual.'} Código: <b style="font-family:ui-monospace,monospace">${esc(l.codigo)}</b></p><button class="btn ghost" onclick="act(this,async()=>{const e=await licApi({op:'estado',codigo:'${esc(l.codigo)}'});if(!e||!e.ok)throw new Error('No se ha podido consultar la licencia');licPantalla(e,true)})">Ver o renovar la licencia</button></div>`;
+}
+
+/* ═════════ CONSOLA ═════════ */
+const TKM = TK + '_m';
+const CON = { el: null, paso: '', sel: null, tmp: {}, lista: [], buf: '' };
+const conTxt = t => String(t).toUpperCase();
+function conDi(t, c = '') { const d = document.createElement('div'); d.className = 'cl ' + c; d.textContent = t; $('#conlog').appendChild(d); $('#conlog').scrollTop = 1e9; }
+function conPide(etq, paso) { CON.paso = paso; $('#conpr').textContent = etq + '>'; $('#conin').value = ''; $('#conin').focus(); }
+function conCierra() { if (CON.el) CON.el.remove(); CON.el = null; CON.paso = ''; }
+function conAbre() {
+  if (CON.el || !S.d || !adm() || S.d.sub) return;
+  const o = document.createElement('div'); o.id = 'con'; CON.el = o;
+  o.innerHTML = '<div id="conlog"></div><div class="cr"><span id="conpr">C:\\></span><input id="conin" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>';
+  document.body.appendChild(o);
+  o.addEventListener('pointerdown', e => { if (e.target.id !== 'conin') setTimeout(() => $('#conin') && $('#conin').focus(), 0); });
+  $('#conin').addEventListener('keydown', e => { if (e.key === 'Enter') { const v = $('#conin').value.trim(); $('#conin').value = ''; conEntra(v); } else if (e.key === 'Escape') conCierra(); });
+  conDi('FUTURMOVIL OS [VERSIÓN 5.2]', 'g'); conDi('(C) FUTURMOVIL. SISTEMA DE GESTIÓN DE PANELES Y LICENCIAS.', 'd'); conDi('');
+  conDi('ACCESO RESTRINGIDO. IDENTIFÍCATE CON TU CÓDIGO DE AUTENTICACIÓN.', 'y');
+  conPide('PASSWORD', 'pass');
+}
+const CON_NO = ['ACCESO DENEGADO. CÓDIGO NO VÁLIDO.', 'CREDENCIALES RECHAZADAS. INTÉNTALO DE NUEVO.', 'CÓDIGO INCORRECTO. ACCESO NO AUTORIZADO.', 'VERIFICACIÓN FALLIDA. EL SISTEMA PERMANECE BLOQUEADO.'];
+async function conApi(a, d) {
+  try { return await call(a, d || {}); }
+  catch (e) { if (/CON_CERRADA/.test(e.message)) { conDi('LA SESIÓN DE CONSOLA HA CADUCADO. IDENTIFÍCATE DE NUEVO.', 'r'); conPide('PASSWORD', 'pass'); throw new Error(''); } throw e; }
+}
+function conMenu() { CON.sel = null; conPide('C:\\', 'cmd'); }
+function conAyuda() {
+  conDi('COMANDOS DISPONIBLES', 'g');
+  [['PANEL', 'LISTA LOS PANELES DE CLIENTE: CREAR, ENTRAR, LICENCIA Y SUSPENSIÓN'], ['VINCULAR', 'ENLAZA ESTA APP CON EL PROGRAMA DE LICENCIAS (SOLO LA PRIMERA VEZ)'], ['LICENCIAS', 'ABRE EL PROGRAMA DE LICENCIAS'], ['CLS', 'LIMPIA LA PANTALLA'], ['SALIR', 'CIERRA LA CONSOLA']].forEach(c => conDi('   ' + (c[0] + '          ').slice(0, 11) + c[1], 'd'));
+}
+async function conPaneles() {
+  conDi('CONSULTANDO PANELES…', 'd');
+  const r = await conApi('panLista'); CON.lista = r.paneles; CON.vinc = r.vinculada;
+  conDi('PANELES DE CLIENTE', 'g');
+  if (!r.paneles.length) conDi('   TODAVÍA NO HAY NINGÚN PANEL CREADO.', 'd');
+  r.paneles.forEach((x, i) => conDi('   ' + (i + 1) + ' - ' + conTxt(x.nombre) + '  ·  ' + x.admin + '  ·  ' + x.empleados + ' EMPLEADO' + (x.empleados === 1 ? '' : 'S') + '  ·  LICENCIA: ' + (x.licencia ? x.licencia + (x.tipo === 'vitalicia' ? ' (VITALICIA)' : x.precio ? ' (' + eur(x.precio) + '/MES)' : '') : 'SIN CREAR') + (x.estado === 'suspendido' ? '  ·  SUSPENDIDO' : ''), x.estado === 'suspendido' ? 'r' : 'y'));
+  conDi('   N - NUEVO PANEL', 'y'); conDi('   0 - VOLVER', 'd');
+  if (!r.vinculada) conDi('AVISO: ESTA APP AÚN NO ESTÁ VINCULADA AL PROGRAMA DE LICENCIAS. EJECUTA «VINCULAR» ANTES DE CREAR LICENCIAS.', 'r');
+  conPide('PANEL', 'lista');
+}
+function conPanel(x) {
+  CON.sel = x;
+  conDi('PANEL ' + conTxt(x.nombre), 'g');
+  conDi('   ADMINISTRADOR: ' + x.admin + '  ·  ESTADO: ' + (x.estado === 'suspendido' ? 'SUSPENDIDO' : 'ACTIVO') + '  ·  LICENCIA: ' + (x.licencia || 'SIN CREAR'), 'd');
+  conDi('   1 - ENTRAR EN SU PANEL (VERLO COMO EL CLIENTE)', 'y');
+  conDi('   2 - ' + (x.licencia ? 'CAMBIAR SU LICENCIA (PRECIO, MENSUAL O VITALICIA)' : 'CREAR SU LICENCIA (MENSUAL O VITALICIA)'), 'y');
+  conDi('   3 - ' + (x.estado === 'suspendido' ? 'REACTIVAR EL PANEL' : 'SUSPENDER EL PANEL'), 'y');
+  conDi('   0 - VOLVER', 'd');
+  conPide(conTxt(x.id), 'panel');
+}
+async function conLicGuarda() {
+  const x = CON.sel, t = CON.tmp;
+  conDi('REGISTRANDO LA LICENCIA EN EL PROGRAMA DE LICENCIAS…', 'd');
+  const o = await conApi('panLicPide', { id: x.id, tipo: t.tipo, precio: t.tipo === 'mensual' ? t.precio : '', descuento: t.dto || 0 });
+  const r = await licApi({ op: 'crear', body: o.body, firma: o.firma });
+  if (!r || !r.ok) throw new Error(r && r.error === 'SIN_VINCULO' ? 'SIN_VINCULO' : (r && r.error) || 'El programa de Licencias no responde');
+  const g = await conApi('panLicPon', { id: x.id, res: { codigo: r.codigo, ts: r.ts, firma: r.firma }, tipo: t.tipo, precio: t.tipo === 'mensual' ? t.precio : '' });
+  conDi('LICENCIA ' + (r.nueva ? 'CREADA' : 'ACTUALIZADA') + ': ' + r.codigo + (t.tipo === 'vitalicia' ? '  ·  VITALICIA' : '  ·  ' + eur(t.precio) + ' AL MES' + (t.dto ? ' (DESCUENTO DE ' + eur(t.dto) + ' YA APLICADO)' : '')), 'g');
+  conDi(t.tipo === 'vitalicia' ? 'LA TIENES EN TU PROGRAMA DE LICENCIAS › APLICACIONES › VACACIONES Y TURNOS. PUEDES PASARLA A MENSUAL CUANDO QUIERAS.' : 'LA TIENES EN TU PROGRAMA DE LICENCIAS › APLICACIONES › VACACIONES Y TURNOS. SI EL CLIENTE NO PAGA, SU PANEL SE BLOQUEA CON UNA PANTALLA DE PAGO Y SE REACTIVA SOLO AL RECIBIR EL PAGO CON SU CÓDIGO.', 'd');
+  conPanel(g.item);
+}
+async function conEntra(v) {
+  const V = v.toUpperCase(), paso = CON.paso;
+  conDi($('#conpr').textContent + ' ' + (paso === 'pass' ? '••••••' : v), 'w');
+  if (paso !== 'pass' && (V === 'SALIR' || V === 'EXIT')) return conCierra();
+  if (paso !== 'pass' && V === 'CLS') { $('#conlog').innerHTML = ''; return; }
+  try {
+    if (paso === 'pass') {
+      if (V === 'SALIR' || V === 'EXIT' || !v) return conCierra();
+      try { await call('conAbrir', { code: v.replace(/\s/g, '') }); }
+      catch (e) { conDi(/SIN_TOTP/.test(e.message) ? 'ESTE SISTEMA EXIGE GOOGLE AUTHENTICATOR. ACTÍVALO EN AJUSTES Y VUELVE A ENTRAR.' : /Demasiados/.test(e.message) ? conTxt(e.message) : CON_NO[Math.floor(Math.random() * CON_NO.length)], 'r'); return conPide('PASSWORD', 'pass'); }
+      conDi('ACCESO CONCEDIDO. BIENVENIDO, ADMINISTRADOR.', 'g'); conDi('ESCRIBE «AYUDA» PARA VER LOS COMANDOS.', 'd');
+      return conMenu();
+    }
+    if (paso === 'cmd') {
+      if (!V) return;
+      if (V === 'AYUDA' || V === 'HELP' || V === '?') return conAyuda();
+      if (V === 'PANEL' || V === 'PANELES') return await conPaneles();
+      if (V === 'LICENCIAS') { window.open('https://puntofibra.github.io/licencias/', '_blank'); return; }
+      if (V === 'VINCULAR') {
+        conDi('GENERANDO LA CLAVE DE ENLACE Y CONTACTANDO CON EL PROGRAMA DE LICENCIAS…', 'd');
+        const k = await conApi('licVincula'), r = await licApi({ op: 'vincular', clave: k.clave });
+        if (!r || !r.ok) { conDi(r && r.error === 'VINCULO_CERRADO' ? 'EL PROGRAMA DE LICENCIAS NO TIENE EL VÍNCULO ABIERTO. ÁBRELO (FUNCIÓN «ABRIRVINCULO» DE SU SCRIPT) Y REPITE EL COMANDO ANTES DE 15 MINUTOS.' : 'VÍNCULO RECHAZADO: ' + conTxt((r && r.error) || 'SIN RESPUESTA'), 'r'); return; }
+        await conApi('licVincula', { hecho: true });
+        conDi('VÍNCULO ESTABLECIDO. YA PUEDES CREAR LICENCIAS DESDE EL COMANDO «PANEL».', 'g'); return;
+      }
+      return conDi('«' + V + '» NO SE RECONOCE COMO UN COMANDO. ESCRIBE «AYUDA».', 'r');
+    }
+    if (paso === 'lista') {
+      if (V === '0' || V === 'VOLVER' || !V) return conMenu();
+      if (V === 'N' || V === 'NUEVO') { CON.tmp = {}; conDi('NUEVO PANEL DE CLIENTE', 'g'); conDi('ESCRIBE «CANCELAR» EN CUALQUIER MOMENTO PARA ANULAR.', 'd'); return conPide('NOMBRE DE LA EMPRESA', 'n1'); }
+      const x = CON.lista[Number(V) - 1]; if (!x) return conDi('ESE PANEL NO EXISTE. ELIGE UN NÚMERO DE LA LISTA.', 'r');
+      return conPanel(x);
+    }
+    if (/^n\d$|^l\d$/.test(paso) && V === 'CANCELAR') { conDi('OPERACIÓN CANCELADA.', 'd'); return CON.sel ? conPanel(CON.sel) : conMenu(); }
+    if (paso === 'n1') { if (v.length < 2) return conDi('ESCRIBE EL NOMBRE DE LA EMPRESA.', 'r'); CON.tmp.nombre = v; return conPide('NOMBRE DEL ADMINISTRADOR', 'n2'); }
+    if (paso === 'n2') { if (v.length < 2) return conDi('ESCRIBE EL NOMBRE DE LA PERSONA QUE LO ADMINISTRARÁ.', 'r'); CON.tmp.adminNombre = v; return conPide('CORREO DEL ADMINISTRADOR', 'n3'); }
+    if (paso === 'n3') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return conDi('ESE CORREO NO ES VÁLIDO.', 'r');
+      CON.tmp.adminEmail = v.toLowerCase();
+      conDi('   EMPRESA: ' + conTxt(CON.tmp.nombre) + '  ·  ADMINISTRADOR: ' + conTxt(CON.tmp.adminNombre) + '  ·  ' + CON.tmp.adminEmail, 'y');
+      conDi('SE CREARÁ SU PANEL Y RECIBIRÁ UN CORREO CON SU ACCESO.', 'd');
+      return conPide('¿CONFIRMAR? (S/N)', 'n4');
+    }
+    if (paso === 'n4') {
+      if (V !== 'S' && V !== 'SI' && V !== 'SÍ') { conDi('OPERACIÓN CANCELADA.', 'd'); return conMenu(); }
+      conDi('CREANDO EL PANEL Y ENVIANDO SU ACCESO…', 'd');
+      const r = await conApi('panCrear', CON.tmp);
+      conDi('PANEL ' + conTxt(r.item.nombre) + ' CREADO. ACCESO ENVIADO A ' + r.item.admin + '.', 'g');
+      CON.sel = r.item; CON.tmp = {};
+      conDi('AHORA, SU LICENCIA (SE GUARDA EN TU PROGRAMA DE LICENCIAS).', 'w');
+      conDi('   1 - MENSUAL', 'y'); conDi('   2 - VITALICIA', 'y'); conDi('   0 - DEJARLA PARA MÁS TARDE', 'd');
+      return conPide('TIPO DE LICENCIA', 'l1');
+    }
+    if (paso === 'panel') {
+      const x = CON.sel;
+      if (V === '0' || V === 'VOLVER' || !V) return await conPaneles();
+      if (V === '1') {
+        conDi('ABRIENDO EL PANEL DE ' + conTxt(x.nombre) + '…', 'd');
+        const r = await conApi('panEntrar', { id: x.id });
+        localStorage.setItem(TKM, S.token); S.token = r.token; localStorage.setItem(TK, r.token);
+        conCierra(); S.d = null; S.tr = null; S.tab = 'inicio'; return boot();
+      }
+      if (V === '2') { CON.tmp = {}; conDi('LICENCIA DE ' + conTxt(x.nombre), 'g'); conDi('   1 - MENSUAL', 'y'); conDi('   2 - VITALICIA', 'y'); conDi('   0 - VOLVER', 'd'); return conPide('TIPO DE LICENCIA', 'l1'); }
+      if (V === '3') { const r = await conApi('panEstado', { id: x.id, estado: x.estado === 'suspendido' ? 'activo' : 'suspendido' }); conDi(r.item.estado === 'suspendido' ? 'PANEL SUSPENDIDO. SUS USUARIOS VERÁN EL AVISO DE SUSPENSIÓN HASTA QUE LO REACTIVES.' : 'PANEL REACTIVADO.', r.item.estado === 'suspendido' ? 'r' : 'g'); return conPanel(r.item); }
+      return conDi('OPCIÓN NO VÁLIDA.', 'r');
+    }
+    if (paso === 'l1') {
+      if (V === '0' || !V) return conPanel(CON.sel);
+      if (V === '2' || V === 'VITALICIA') { CON.tmp = { tipo: 'vitalicia' }; return await conLicGuarda(); }
+      if (V === '1' || V === 'MENSUAL') { CON.tmp = { tipo: 'mensual' }; return conPide('PRECIO AL MES EN EUROS (EJ.: 9,90)', 'l2'); }
+      return conDi('ELIGE 1 (MENSUAL) O 2 (VITALICIA).', 'r');
+    }
+    if (paso === 'l2') { const n = Number(v.replace(',', '.')); if (!(n > 0)) return conDi('ESCRIBE UN PRECIO VÁLIDO, POR EJEMPLO 9,90.', 'r'); CON.tmp.precio = n; conDi('SI QUIERES MOSTRARLE UN DESCUENTO, ESCRIBE CUÁNTOS EUROS SE DESCUENTAN DE ESE PRECIO. PULSA INTRO PARA NO APLICAR NINGUNO.', 'd'); return conPide('DESCUENTO', 'l3'); }
+    if (paso === 'l3') { const n = v ? Number(v.replace(',', '.')) : 0; if (!(n >= 0) || n >= CON.tmp.precio) return conDi('EL DESCUENTO DEBE SER MENOR QUE EL PRECIO.', 'r'); CON.tmp.dto = n; return await conLicGuarda(); }
+  } catch (e) {
+    if (!e.message) return;
+    conDi(/SIN_VINCULO/.test(e.message) ? 'ESTA APP NO ESTÁ VINCULADA AL PROGRAMA DE LICENCIAS. VUELVE AL INICIO Y EJECUTA «VINCULAR».' : 'ERROR: ' + conTxt(e.message), 'r');
+    if (/^l\d$/.test(paso) && CON.sel) conPanel(CON.sel);
+  }
+}
+// se abre escribiendo la palabra clave, en cualquier parte
+addEventListener('keydown', e => {
+  if (CON.el || e.ctrlKey || e.metaKey || e.altKey || !e.key || e.key.length !== 1) return;
+  CON.buf = (CON.buf + e.key.toLowerCase()).slice(-7);
+  if (CON.buf === 'consola' && S.d && adm() && !S.d.sub) { CON.buf = ''; const t = e.target; if (t && t.value !== undefined && /consol$/i.test(t.value)) { e.preventDefault(); t.value = t.value.slice(0, -6); } conAbre(); }
+});
+addEventListener('input', e => { const t = e.target; if (CON.el || !S.d || !adm() || S.d.sub || !t || typeof t.value !== 'string' || !/consola$/i.test(t.value)) return; t.value = t.value.slice(0, -7); conAbre(); });
+// de vuelta al panel propio después de entrar en el de un cliente
+function volverPill() {
+  const m = localStorage.getItem(TKM), v = $('#volver');
+  if (!m || !S.d || !S.d.sub) { if (v) v.remove(); if (m && S.d && !S.d.sub) localStorage.removeItem(TKM); return; }
+  if (v) return;
+  const b = document.createElement('button'); b.id = 'volver'; b.textContent = 'Viendo el panel de ' + S.d.config.empresa + ' · Volver al mío';
+  b.onclick = () => { const mine = localStorage.getItem(TKM), suyo = S.token; localStorage.removeItem(TKM); fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'logout', token: suyo, rid: 'lo' + Date.now() }) }).catch(() => {}); S.token = mine; localStorage.setItem(TK, mine); b.remove(); S.d = null; S.tr = null; S.tab = 'inicio'; boot(); };
+  document.body.appendChild(b);
 }
 
 boot();
